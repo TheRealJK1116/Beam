@@ -7,6 +7,8 @@ in 14 — so Beam rebuilds that interaction out of the primitives that still exi
 Card Emulation** for the tap, **Nearby Connections** for the bytes. No internet, no account, no
 cloud, no analytics.
 
+This was the case until the recent Android drop that added this as a quick share feature, anyway. Little miffed about that
+
 ## How a beam works
 
 ```
