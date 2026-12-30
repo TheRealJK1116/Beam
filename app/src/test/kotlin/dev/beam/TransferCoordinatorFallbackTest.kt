@@ -105,6 +105,8 @@ class TransferCoordinatorFallbackTest {
         override suspend fun delete(id: Long) = Unit
         override suspend fun clear() = Unit
         override suspend fun isKnownPeer(stableId: String) = false
+        override fun succeeded(): Flow<List<TransferRecord>> = flow { emit(inserted.filter { it.succeeded }) }
+        override suspend fun all(): List<TransferRecord> = inserted.toList()
         override suspend fun byId(id: Long): TransferRecord? = inserted.getOrNull((id - 1).toInt())
     }
 
