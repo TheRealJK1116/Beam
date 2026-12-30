@@ -1,0 +1,159 @@
+package dev.beam.ui
+
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import dev.beam.BeamApplication
+import dev.beam.BeamContainer
+import dev.beam.BeamTransferService
+import dev.beam.R
+import dev.beam.core.session.SessionTokenText
+import dev.beam.ui.theme.BeamTheme
+
+/**
+ * Shows this phone's receive code as a QR code, for a phone that cannot tap (no NFC, or NFC
+ * off). It mints a token through the same guards a tap uses, and starts the same receive
+ * service, so what the other phone scans is exactly what an NFC tap would have given it.
+ */
+class CodeActivity : ComponentActivity() {
+
+    private val container get() = (application as BeamApplication).container
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            BeamTheme {
+                CodeScreen(container = container, onClose = { finish() })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CodeScreen(container: BeamContainer, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var generation by remember { mutableIntStateOf(0) }
+    var code by remember { mutableStateOf<String?>(null) }
+    var unavailable by remember { mutableStateOf(false) }
+
+    // A new code is minted each time: the receive window is short, so an old code goes stale.
+    LaunchedEffect(generation) {
+        val token = container.mintSessionForTap()
+        if (token == null) {
+            code = null
+            unavailable = true
+        } else {
+            unavailable = false
+            BeamTransferService.startReceiving(context, token)
+            code = SessionTokenText.encode(token)
+        }
+    }
+
+    val bitmap = remember(code) { code?.let { qrBitmap(it, QR_PX) } }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.code_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Default.ArrowBack, stringResource(R.string.action_back))
+                    }
+                },
+            )
+        },
+    ) { insets ->
+        Column(
+            modifier = Modifier.padding(insets).fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            if (unavailable || bitmap == null) {
+                Text(
+                    stringResource(R.string.code_unavailable),
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                )
+            } else {
+                Box(
+                    Modifier.background(androidx.compose.ui.graphics.Color.White).padding(16.dp),
+                ) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = stringResource(R.string.code_qr_description),
+                        modifier = Modifier.size(260.dp),
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    stringResource(R.string.code_sub),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            Spacer(Modifier.height(24.dp))
+            Button(
+                onClick = { generation++ },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.code_refresh))
+            }
+        }
+    }
+}
+
+private const val QR_PX = 720
+
+/** Renders the text as a black-on-white QR code. Pure computation: no Android state involved. */
+private fun qrBitmap(text: String, sizePx: Int): Bitmap {
+    val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, sizePx, sizePx)
+    val pixels = IntArray(sizePx * sizePx) { i ->
+        if (matrix.get(i % sizePx, i / sizePx)) AndroidColor.BLACK else AndroidColor.WHITE
+    }
+    return Bitmap.createBitmap(pixels, sizePx, sizePx, Bitmap.Config.ARGB_8888)
+}

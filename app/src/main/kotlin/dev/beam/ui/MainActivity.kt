@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.CallMade
 import androidx.compose.material.icons.filled.CallReceived
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.NearMe
@@ -117,6 +118,7 @@ class MainActivity : ComponentActivity() {
                             permissions = permissions,
                             onOpenSettings = { navController.navigate("settings") },
                             onOpenReceived = { navController.navigate("received") },
+                            onOpenCode = { context.startActivity(Intent(context, CodeActivity::class.java)) },
                         )
                     }
                     composable("received") {
@@ -162,6 +164,7 @@ private fun HomeScreen(
     permissions: PermissionUiState,
     onOpenSettings: () -> Unit,
     onOpenReceived: () -> Unit,
+    onOpenCode: () -> Unit,
 ) {
     val history by remember { container.database.transfers().recent() }
         .collectAsState(initial = emptyList())
@@ -185,6 +188,9 @@ private fun HomeScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
+                    IconButton(onClick = onOpenCode) {
+                        Icon(Icons.Default.QrCode, stringResource(R.string.code_open))
+                    }
                     IconButton(onClick = onOpenReceived) {
                         Icon(Icons.Default.Inbox, stringResource(R.string.received_title))
                     }

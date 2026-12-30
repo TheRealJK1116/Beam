@@ -135,6 +135,9 @@ class SendActivity : ComponentActivity() {
                         finish()
                     },
                     onDone = { finish() },
+                    onScanCode = {
+                        scanLauncher.launch(android.content.Intent(this@SendActivity, ScanActivity::class.java))
+                    },
                 )
             }
         }
@@ -185,15 +188,7 @@ class SendActivity : ComponentActivity() {
             ready.first { it }
             reader.taps().collect { result ->
                 when (result) {
-                    is TapResult.Success -> {
-                        tapFailures.value = null
-                        val toSend = payload.value ?: return@collect
-                        if (!container.coordinator.isBusy) {
-                            // Guard the process first: a large beam outlives this screen.
-                            dev.beam.BeamTransferService.startSending(this@SendActivity)
-                            container.coordinator.beginSend(result.token, toSend)
-                        }
-                    }
+                    is TapResult.Success -> beamTo(result.token)
 
                     is TapResult.Failure -> tapFailures.value = result.error.message
                 }
@@ -202,6 +197,37 @@ class SendActivity : ComponentActivity() {
     }
 
     private val tapFailures = MutableStateFlow<String?>(null)
+
+    /** Opens the camera to scan the other phone's code; the result comes back to [onCodeScanned]. */
+    private val scanLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        result.data?.getStringExtra(ScanActivity.EXTRA_CODE)?.let(::onCodeScanned)
+    }
+
+    /**
+     * Starts a beam to a token, however it was obtained - a tap or a scanned code. Both give
+     * the same token, so both take the same path.
+     */
+    private fun beamTo(token: dev.beam.core.session.SessionToken) {
+        tapFailures.value = null
+        val toSend = payload.value ?: return
+        if (!container.coordinator.isBusy) {
+            // Guard the process first: a large beam outlives this screen.
+            dev.beam.BeamTransferService.startSending(this)
+            container.coordinator.beginSend(token, toSend)
+        }
+    }
+
+    private fun onCodeScanned(text: String) {
+        if (!ready.value) return
+        dev.beam.core.session.SessionTokenText.decode(text).fold(
+            onSuccess = { beamTo(it) },
+            onFailure = {
+                tapFailures.value = dev.beam.core.session.SessionTokenCodec.errorOf(it).message
+            },
+        )
+    }
 
     override fun onDestroy() {
         super.onDestroy()
@@ -224,6 +250,7 @@ private fun SendScreen(
     onGrantPermissions: () -> Unit,
     onCancel: () -> Unit,
     onDone: () -> Unit,
+    onScanCode: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     var lastShape by remember { mutableStateOf(BeamShape.Idle) }
@@ -328,6 +355,13 @@ private fun SendScreen(
                     color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center,
                 )
+            }
+
+            if (state is HandshakeState.Idle && payload != null && !needsPermissions) {
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = onScanCode) {
+                    Text(stringResource(R.string.action_scan_code))
+                }
             }
 
             Spacer(Modifier.height(32.dp))
