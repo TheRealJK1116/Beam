@@ -37,7 +37,7 @@ class TransferDaoTest {
         sizeBytes = 2_400_000,
         peerStableId = peer,
         peerName = "Pixel",
-        transport = TransportId.WIFI_DIRECT,
+        transport = TransportId.NEARBY,
         completedAt = at,
         durationMillis = 3_200,
         failureReason = failure,

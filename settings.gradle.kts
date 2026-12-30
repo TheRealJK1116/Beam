@@ -28,10 +28,9 @@ include(":app")
 include(":core:model")
 include(":core:session")
 
-// Android-side transport abstraction plus its backends. Wi-Fi Direct is the only radio
-// transport; `:transport:fake` is the in-process loopback used by the debug simulator and
-// by tests. Beam deliberately has no Google Play Services or Bluetooth backend.
+// Android-side transport abstraction plus its interchangeable backends.
 include(":core:transport")
+include(":transport:nearby")
 include(":transport:wifidirect")
 include(":transport:fake")
 

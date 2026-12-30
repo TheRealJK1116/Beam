@@ -4,8 +4,10 @@ Touch two phones together and the thing on one of them lands on the other.
 
 Samsung S Beam and Android Beam are gone — NDEF push was deprecated in Android 10 and removed
 in 14 — so Beam rebuilds that interaction out of the primitives that still exist: **NFC Host
-Card Emulation** for the tap, **Wi-Fi Direct** for the bytes. No internet, no account, no
-cloud, no analytics, no Google Play Services, no Bluetooth.
+Card Emulation** for the tap, **Nearby Connections** for the bytes. No internet, no account, no
+cloud, no analytics.
+
+This was the case until the recent Android drop that added this as a Quick Share feature, anyway. Little miffed about that, but at least my app doesn't need Google Play Services (or to be on Google's list of phones it works on)
 
 ## How a beam works
 
@@ -17,8 +19,8 @@ cloud, no analytics, no Google Play Services, no Bluetooth.
     |  --- GET_SESSION ---------------->  |   mint single-use token, start advertising
     |  <-- token (nonce, secret, …) ----  |
     |                                    |
-    |  ...join the Wi-Fi Direct group named by the nonce...
-    |  --- AUTH(proof ‖ id) ----------->  |   proof = HMAC(secret, nonce)
+    |  ...discover endpoint "beam:<nonce>"...
+    |  --- AUTH(proof ‖ id) ----------->  |   proof = HMAC(secret, nonce ‖ connection digits)
     |  <-- AUTH_OK --------------------   |
     |  --- MANIFEST ------------------>   |   "photo.jpg, 2.4 MB"
     |  <-- ACCEPT ---------------------   |   the user's answer
@@ -26,13 +28,13 @@ cloud, no analytics, no Google Play Services, no Bluetooth.
     |  --- DONE ---------------------->   |
 ```
 
-The receiver is the one that creates the Wi-Fi Direct group, and the sender never advertises.
-The tap is what starts the group, and it stops 30 seconds later — nothing is broadcast while
+The receiver is the one that publishes the connection details, and the sender never advertises.
+The tap is what starts advertising, and it stops 30 seconds later — nothing is broadcast while
 Beam sits idle.
 
-The secret only ever crosses the ~1 cm NFC gap. Both phones derive the group's network name and
-WPA2 passphrase from it, so a device that merely saw the group cannot join it, and the proof
-is bound to the session nonce, so a captured proof cannot be replayed into another session.
+The secret only ever crosses the ~1 cm NFC gap, and the proof is bound to the specific Nearby
+connection's authentication digits, so a device that merely saw the advertisement cannot
+connect, and a proof captured off the air cannot be replayed into another connection.
 
 ## Modules
 
@@ -40,8 +42,9 @@ is bound to the session nonce, so a captured proof cannot be replayed into anoth
 | --- | --- |
 | `:core:model` | Payloads, transfer events, errors, the payload manifest. Pure Kotlin. |
 | `:core:session` | Token codec, proof-of-tap, handshake state machine. Pure Kotlin — this is the protocol spec, and its tests are the contract. |
-| `:core:transport` | The `Transport` interface, the frame protocol, and the registry. |
-| `:transport:wifidirect` | The radio backend: group creation, join, and the byte pipe. |
+| `:core:transport` | The `Transport` interface and the registry that negotiates one. |
+| `:transport:nearby` | Nearby Connections backend. **The only module allowed to name Nearby types.** |
+| `:transport:wifidirect` | The planned replacement. Compiles, reports itself unavailable. |
 | `:transport:fake` | In-process loopback with latency, throughput and failure injection. Debug and tests only. |
 | `:feature:nfc` | HCE service, APDU dialect, reader-mode controller. |
 | `:data:history` | Room. `:data:settings` | DataStore. |
@@ -49,15 +52,15 @@ is bound to the session nonce, so a captured proof cannot be replayed into anoth
 
 ### The transport seam
 
-Beam has one radio. The `Transport` interface keeps the protocol and the app independent of
-it, so a second backend would mean implementing that interface and adding it to the list in
-`BeamContainer`. `./gradlew checkTransportBoundary` (wired into `check`) fails the build if any
-module names Google Play Services or Bluetooth, which the project rules forbid outright.
+`:app` and `:feature:nfc` never see a Nearby type. Two things enforce it: no other module
+declares the dependency, and `./gradlew checkTransportBoundary` (wired into `check`) fails the
+build on the import. Replacing Nearby with Wi-Fi Direct means implementing one interface and
+changing one list in `BeamContainer`.
 
 ## Building
 
 ```bash
-./gradlew check          # unit tests, lint, transport-boundary guard
+./gradlew check          # 68 unit tests, lint, transport-boundary guard
 ./gradlew assembleDebug  # app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -85,8 +88,8 @@ Verified end to end:
 - **A closed phone receives.** Beam swiped away from recents still answers a tap: the platform
   binds its HCE service, which mints a session and starts the transfer. No app open, no
   account, no internet.
-- **No pairing dialog, no Play Services, no Bluetooth.** Both phones derive the same Wi-Fi
-  Direct group credentials from the tap, so the sender joins without discovery.
+- **No pairing dialog, no Play Services, no Bluetooth.** Wi-Fi Direct wins the transport race;
+  both phones derive the same group credentials from the tap.
 - **Tap to done in about 5 seconds** for a small payload, of which roughly 2 are the human
   reading the confirmation. A 2.7 MB photo moved in 0.4 s once connected.
 - **Byte-exact delivery**, checked on disk rather than trusted from the sender's report.
@@ -99,39 +102,47 @@ Verified end to end:
 
 ### Things learned the hard way
 
-- **`ACCESS_LOCAL_NETWORK`** (Android 16+) is required to move files over the direct link
-  between the two phones. It is a runtime permission, and Beam asks for it up front.
+- **`ACCESS_LOCAL_NETWORK`** (Android 16+) is required by Nearby Connections, and Play Services
+  has no status code for it — a missing grant surfaces as a bare `INTERNAL_ERROR`, status 8,
+  with the real reason only in GMS's own logcat.
 - **`INTERNET` is required for Wi-Fi Direct.** Android gates the `socket()` syscall behind it,
   so a link-local socket on a group with no route off the device still needs it. Without it:
   `EPERM`.
-- **Bluetooth-based transports pop a pairing dialog.** Nearby Connections always raises its
-  control channel over Bluetooth, which is why Beam does not use it and has no Bluetooth
-  dependency at all.
+- **Nearby Connections always uses Bluetooth for its control channel**, under every strategy, so
+  the pairing dialog cannot be avoided while Nearby carries the beam. This is what motivated
+  finishing Wi-Fi Direct.
 - **A socket write is not a delivery.** The sender initially reported success after 222 ms,
   having only filled its local send buffer, then closed the connection and truncated the
   receiver at 696 KB of 2.7 MB. The receiver now sends a `RECEIVED` frame once every file is
   committed, and the sender waits for it.
 
-### Protocol 2
+### Both backends honour protocol 2
 
-The frame protocol lives in `:core:transport` and is independent of the radio. Wi-Fi Direct
-length-prefixes its frames and hashes each file on the way past, so every file is verified with
-a SHA-256 before it is committed, and a resume from an interrupted attempt picks up at the last
-verified offset.
+Nearby and Wi-Fi Direct share one frame vocabulary and one sequence, so a transfer gets the
+same guarantees — relative paths, a per-file SHA-256, resume from an interrupted attempt —
+whichever radio wins the race. They differ only where the medium forces it: a socket has no
+message boundaries, so Wi-Fi Direct length-prefixes its frames and hashes each file on the
+way past; Nearby's payloads are already messages, but it hands frames and streams to separate
+callbacks with no ordering between them, so it sends each digest ahead of its file and the
+receiver waits for the one that names the file it just finished.
+
+That costs Nearby an extra local read per file, since Play Services reads the stream rather
+than us. On the fallback path that is a fair price for being able to detect a damaged file.
 
 ### Transport fallback
 
-The sender tries each transport the receiver offered in order, falling back only while nothing
-is committed — once a manifest has been offered the user has seen a prompt and bytes may have
-moved, so a failure after that is final. The receiver listens on every transport it shares with
-the sender at once, so whichever the sender reaches first wins and the rest are cancelled. Wi-Fi
-Direct is the only radio in the production build, so in practice there is one path.
+A transport can report itself available and still fail when it runs. The sender tries each
+shared transport in order, falling back only while nothing is committed — once a manifest has
+been offered the user has seen a prompt and bytes may have moved, so a failure after that is
+final. The receiver meanwhile listens on *every* shared transport at once, because nothing
+coordinates which one the two phones would otherwise pick; whichever the sender reaches first
+wins and the rest are cancelled.
 
 ### Known gaps
 
 - Group formation dominates the latency and has not been optimised.
-- The Wi-Fi Direct connection handling has no automated coverage beyond the group credentials
-  and the frame protocol.
+- The Nearby backend's connection handling has no automated coverage; only the frame protocol,
+  identity encoding and error mapping do.
 - Resume is verified against an injected interruption, but not against a genuinely flaky
   radio: the fault is clean and instantaneous, where a real one is noisy and gradual.
 - Seen once and not explained: a sender finished a 12-byte text transfer without noticing it

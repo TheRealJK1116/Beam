@@ -6,14 +6,14 @@ import java.security.MessageDigest
 /**
  * The Wi-Fi Direct group that a tap implies.
  *
- * This is what lets Beam skip discovery, pairing and bonding entirely. Since Android 10 a P2P
+ * This is what lets Beam skip everything Nearby needed Bluetooth for. Since Android 10 a P2P
  * group can be created with an explicit network name and passphrase, and a peer that already
  * knows them can join it directly. The NFC tap has just handed the sender a nonce and a
  * 32-byte secret, so both devices can derive the same credentials independently — no peer
- * discovery, no invitation dialog, no bonding, no third-party service.
+ * discovery, no invitation dialog, no bonding, no Play Services.
  *
  * It also means the link is WPA2-protected by a key that only ever crossed the 1 cm NFC gap,
- * so no third party sits in the link.
+ * which is a stronger guarantee than Beam had over Nearby.
  */
 data class GroupCredentials(
     val networkName: String,

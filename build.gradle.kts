@@ -9,18 +9,20 @@ plugins {
 }
 
 /**
- * Beam's non-negotiables are enforced here as well as in the README: no Google Play Services
- * and no Bluetooth. Nothing in the project may name either, because a stray dependency or
- * import added later would silently reopen the door. Wi-Fi Direct and NFC are the only radios.
+ * Nearby Connections is one interchangeable backend, not the architecture. Only
+ * `:transport:nearby` is allowed to name its types; everything else talks to the `Transport`
+ * interface in `:core:transport`. The dependency graph already enforces this (no other module
+ * declares play-services-nearby), but a stray dependency added later would silently reopen the
+ * door, so we also fail the build on the import itself.
  */
 val checkTransportBoundary by tasks.registering {
     group = "verification"
-    description = "Fails if Play Services or Bluetooth types are referenced anywhere."
+    description = "Fails if Nearby Connections types are referenced outside :transport:nearby."
 
     // Everything the action needs is captured as plain data here, at configuration time, so
     // the task stays configuration-cache friendly.
-    val owners = emptySet<String>()
-    val forbidden = listOf("com.google.android.gms", "android.bluetooth")
+    val owners = setOf(":transport:nearby")
+    val forbidden = listOf("com.google.android.gms.nearby")
 
     val offendingSources = subprojects
         .filter { it.path !in owners }
@@ -54,9 +56,9 @@ val checkTransportBoundary by tasks.registering {
         if (violations.isNotEmpty()) {
             throw GradleException(
                 buildString {
-                    appendLine("Forbidden dependency: Beam uses no Play Services and no Bluetooth:")
+                    appendLine("Transport boundary violated. Only ${owners.joinToString()} may reference Nearby Connections:")
                     violations.forEach { appendLine("  $it") }
-                    appendLine("Use Wi-Fi Direct (through the Transport interface) or NFC instead.")
+                    appendLine("Route the call through the Transport interface in :core:transport instead.")
                 }
             )
         }

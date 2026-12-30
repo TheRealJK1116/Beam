@@ -79,7 +79,7 @@ class SendActivity : ComponentActivity() {
     /**
      * The share sheet can launch this screen without Beam ever having been opened, so this is
      * the first and only chance to ask. Reader mode is not armed until we are ready - tapping
-     * phones and then failing inside Wi-Fi Direct with a status code is the worst possible way to
+     * phones and then failing inside Nearby with a status code is the worst possible way to
      * tell someone they need to grant a permission.
      */
     private val permissionLauncher = registerForActivityResult(

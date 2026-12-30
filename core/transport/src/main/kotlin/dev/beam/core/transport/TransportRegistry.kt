@@ -1,13 +1,13 @@
 package dev.beam.core.transport
 
 import dev.beam.core.model.TransportId
+import dev.beam.core.session.SessionToken
 
 /**
  * The set of backends this install can use, in preference order.
  *
- * Callers only ever ask for "the transports for this token", so the set can change here
- * without touching a call site. Beam ships one radio backend (Wi-Fi Direct); the fake backend
- * exists for the debug simulator and tests.
+ * Swapping Nearby Connections for Wi-Fi Direct later means changing the list passed in here —
+ * no call site changes, because callers only ever ask for "the transport for this token".
  */
 class TransportRegistry(private val transports: List<Transport>) {
 
@@ -25,4 +25,13 @@ class TransportRegistry(private val transports: List<Transport>) {
 
     /** The backends that are usable on this device right now. */
     suspend fun available(): List<Transport> = transports.filter { it.isAvailable() }
+
+    /**
+     * Picks the best backend the tapped device also offers. Null means the two installs share
+     * no usable transport, which the UI reports rather than silently doing nothing.
+     */
+    suspend fun negotiate(token: SessionToken): Transport? {
+        val usable = available()
+        return usable.firstOrNull { it.id in token.transports }
+    }
 }

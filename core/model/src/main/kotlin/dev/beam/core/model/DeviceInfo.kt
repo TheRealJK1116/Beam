@@ -14,6 +14,6 @@ data class DeviceInfo(
     }
 
     companion object {
-        val Unknown = DeviceInfo(stableId = "unknown", displayName = "Unknown device")
+        val Unknown = DeviceInfo(stableId = "unknown", displayName = "Nearby device")
     }
 }

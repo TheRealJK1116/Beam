@@ -256,12 +256,14 @@ fun RadioBanner(modifier: Modifier = Modifier) {
 private fun BeamRadios.Radio.bodyRes(): Int = when (this) {
     BeamRadios.Radio.NFC -> R.string.radio_nfc_body
     BeamRadios.Radio.WIFI -> R.string.radio_wifi_body
+    BeamRadios.Radio.BLUETOOTH -> R.string.radio_bluetooth_body
     BeamRadios.Radio.LOCATION -> R.string.radio_location_body
 }
 
 private fun BeamRadios.Radio.actionRes(): Int = when (this) {
     BeamRadios.Radio.NFC -> R.string.radio_nfc_action
     BeamRadios.Radio.WIFI -> R.string.radio_wifi_action
+    BeamRadios.Radio.BLUETOOTH -> R.string.radio_bluetooth_action
     BeamRadios.Radio.LOCATION -> R.string.radio_location_action
 }
 

@@ -11,11 +11,11 @@ import kotlinx.coroutines.flow.Flow
 /**
  * A way to move a beam's bytes between two devices that have already tapped.
  *
- * This is the seam the whole app is built around: NFC hands us a [SessionToken], and the
- * `Transport` both sides agreed on turns that token into a byte pipe. Wi-Fi Direct is the one
- * radio implementation; `FakeTransport` is how the flow is exercised without a second phone.
- * Nothing above this interface may name a backend's Android types, which is what keeps the
- * protocol core pure Kotlin and testable on the JVM.
+ * This is the seam the whole app is built around: NFC hands us a [SessionToken], and whichever
+ * `Transport` both sides agreed on turns that token into a byte pipe. Nearby Connections is
+ * today's implementation, Wi-Fi Direct is the planned replacement, and `FakeTransport` is how
+ * the flow is exercised without a second phone. Nothing above this interface may name a
+ * backend's types — the build fails if it does (see `checkTransportBoundary`).
  *
  * Both entry points are cold [Flow]s: collecting starts the radios, cancelling the collection
  * is how a transfer is aborted and how the receiver stops advertising. Every flow ends with
@@ -27,7 +27,7 @@ interface Transport {
     val id: TransportId
 
     /**
-     * Whether this backend can run right now: hardware present, the radio supported,
+     * Whether this backend can run right now: hardware present, Play Services usable,
      * permissions granted. Checked before a token is minted so the receiver only advertises
      * backends it can actually honour.
      */

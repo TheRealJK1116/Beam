@@ -16,7 +16,7 @@ import androidx.core.location.LocationManagerCompat
  * sheet can open [dev.beam.ui.SendActivity] without the user ever having opened Beam's home
  * screen, and the receive path is a service woken by an NFC tap, which cannot show a permission
  * dialog at all. Asking only on first launch of the main activity — which is what Beam did
- * originally — leaves both of those paths to fail inside Wi-Fi Direct with an opaque status code.
+ * originally — leaves both of those paths to fail inside Nearby with an opaque status code.
  */
 object BeamPermissions {
 
@@ -36,10 +36,14 @@ object BeamPermissions {
      * which cannot emulate the SDK levels the interesting rules turn on.
      */
     fun requiredFor(sdkInt: Int): List<String> = buildList {
+        add(Manifest.permission.BLUETOOTH_ADVERTISE)
+        add(Manifest.permission.BLUETOOTH_CONNECT)
+        add(Manifest.permission.BLUETOOTH_SCAN)
+
         if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
             add(Manifest.permission.NEARBY_WIFI_DEVICES)
         } else {
-            // Android 12 routes Wi-Fi Direct's peer scanning through location.
+            // Android 12 routes Nearby's Wi-Fi scanning through location.
             add(Manifest.permission.ACCESS_FINE_LOCATION)
             add(Manifest.permission.ACCESS_COARSE_LOCATION)
         }
@@ -122,8 +126,8 @@ object BeamPermissions {
             !isGranted(context, Manifest.permission.ACCESS_FINE_LOCATION)
 
     /**
-     * Wi-Fi Direct needs the system location *toggle* on, not merely the permission, and reports
-     * its absence as a status code rather than a permission denial. Checking it up front turns
+     * Nearby needs the system location *toggle* on, not merely the permission, and reports its
+     * absence as a status code rather than a permission denial. Checking it up front turns
      * that into a sentence the user can act on.
      */
     fun isLocationServiceRequired(): Boolean =

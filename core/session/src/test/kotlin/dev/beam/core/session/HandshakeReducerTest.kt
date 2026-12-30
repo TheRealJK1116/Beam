@@ -9,7 +9,7 @@ import org.junit.Test
 
 class HandshakeReducerTest {
 
-    private val token = SessionToken.mint(DeviceInfo("peer", "Pixel"), listOf(TransportId.WIFI_DIRECT))
+    private val token = SessionToken.mint(DeviceInfo("peer", "Pixel"), listOf(TransportId.NEARBY))
     private val peer = DeviceInfo("peer", "Pixel")
 
     private fun run(vararg events: HandshakeEvent): HandshakeState =
@@ -19,7 +19,7 @@ class HandshakeReducerTest {
     fun `the happy sender path reaches Complete`() {
         val state = run(
             HandshakeEvent.Begin(Role.SENDER),
-            HandshakeEvent.TapCompleted(token, TransportId.WIFI_DIRECT),
+            HandshakeEvent.TapCompleted(token, TransportId.NEARBY),
             HandshakeEvent.DiscoveryStarted,
             HandshakeEvent.EndpointFound,
             HandshakeEvent.Authenticated(peer),
@@ -36,7 +36,7 @@ class HandshakeReducerTest {
         val manifest = PayloadManifest(PayloadManifest.Kind.TEXT, text = "hello")
         val awaiting = run(
             HandshakeEvent.Begin(Role.RECEIVER),
-            HandshakeEvent.TapCompleted(token, TransportId.WIFI_DIRECT),
+            HandshakeEvent.TapCompleted(token, TransportId.NEARBY),
             HandshakeEvent.AdvertisingStarted,
             HandshakeEvent.EndpointFound,
             HandshakeEvent.ManifestReceived(manifest, peer),
@@ -53,7 +53,7 @@ class HandshakeReducerTest {
     fun `declining fails the beam as rejected`() {
         val awaiting = run(
             HandshakeEvent.Begin(Role.RECEIVER),
-            HandshakeEvent.TapCompleted(token, TransportId.WIFI_DIRECT),
+            HandshakeEvent.TapCompleted(token, TransportId.NEARBY),
             HandshakeEvent.EndpointFound,
             HandshakeEvent.ManifestReceived(PayloadManifest(PayloadManifest.Kind.TEXT, text = "hi"), peer),
         )
@@ -65,7 +65,7 @@ class HandshakeReducerTest {
     fun `a discovery timeout is reported as not finding the device`() {
         val state = run(
             HandshakeEvent.Begin(Role.SENDER),
-            HandshakeEvent.TapCompleted(token, TransportId.WIFI_DIRECT),
+            HandshakeEvent.TapCompleted(token, TransportId.NEARBY),
             HandshakeEvent.DiscoveryStarted,
             HandshakeEvent.Timeout,
         )
@@ -76,7 +76,7 @@ class HandshakeReducerTest {
     fun `an authentication timeout is reported distinctly from discovery`() {
         val state = run(
             HandshakeEvent.Begin(Role.SENDER),
-            HandshakeEvent.TapCompleted(token, TransportId.WIFI_DIRECT),
+            HandshakeEvent.TapCompleted(token, TransportId.NEARBY),
             HandshakeEvent.EndpointFound,
             HandshakeEvent.Timeout,
         )
@@ -88,7 +88,7 @@ class HandshakeReducerTest {
     fun `terminal states absorb late events`() {
         val complete = run(
             HandshakeEvent.Begin(Role.SENDER),
-            HandshakeEvent.TapCompleted(token, TransportId.WIFI_DIRECT),
+            HandshakeEvent.TapCompleted(token, TransportId.NEARBY),
             HandshakeEvent.EndpointFound,
             HandshakeEvent.Authenticated(peer),
             HandshakeEvent.TransferStarted(peer, 10),
@@ -125,8 +125,8 @@ class HandshakeReducerTest {
     fun `cancelling at any stage fails the beam`() {
         val stages = listOf(
             HandshakeState.AwaitingTap(Role.SENDER),
-            HandshakeState.TokenAcquired(Role.SENDER, token, TransportId.WIFI_DIRECT),
-            HandshakeState.Discovering(Role.SENDER, token, TransportId.WIFI_DIRECT),
+            HandshakeState.TokenAcquired(Role.SENDER, token, TransportId.NEARBY),
+            HandshakeState.Discovering(Role.SENDER, token, TransportId.NEARBY),
             HandshakeState.Transferring(Role.SENDER, peer, 1, 2),
         )
         stages.forEach { stage ->
@@ -139,9 +139,9 @@ class HandshakeReducerTest {
     fun `every non-terminal stage that can stall has a timeout budget`() {
         val stalling = listOf(
             HandshakeState.AwaitingTap(Role.SENDER),
-            HandshakeState.TokenAcquired(Role.SENDER, token, TransportId.WIFI_DIRECT),
-            HandshakeState.Discovering(Role.SENDER, token, TransportId.WIFI_DIRECT),
-            HandshakeState.Authenticating(Role.SENDER, token, TransportId.WIFI_DIRECT),
+            HandshakeState.TokenAcquired(Role.SENDER, token, TransportId.NEARBY),
+            HandshakeState.Discovering(Role.SENDER, token, TransportId.NEARBY),
+            HandshakeState.Authenticating(Role.SENDER, token, TransportId.NEARBY),
         )
         stalling.forEach { assertThat(HandshakeTimeouts.forState(it)).isNotNull() }
         // An in-flight transfer must not be killed by a wall clock.
@@ -151,8 +151,8 @@ class HandshakeReducerTest {
     @Test
     fun `a tap is ignored once a transfer is already running`() {
         val transferring = HandshakeState.Transferring(Role.RECEIVER, peer, 10, 100)
-        val other = SessionToken.mint(DeviceInfo("other", "Other"), listOf(TransportId.WIFI_DIRECT))
-        assertThat(HandshakeReducer.reduce(transferring, HandshakeEvent.TapCompleted(other, TransportId.WIFI_DIRECT)))
+        val other = SessionToken.mint(DeviceInfo("other", "Other"), listOf(TransportId.NEARBY))
+        assertThat(HandshakeReducer.reduce(transferring, HandshakeEvent.TapCompleted(other, TransportId.NEARBY)))
             .isEqualTo(transferring)
     }
 }
