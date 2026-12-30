@@ -387,9 +387,6 @@ private fun batteryIntent(context: Context): Intent =
 private fun notificationsIntent(context: Context): Intent =
     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
 
-private fun appDetailsIntent(context: Context): Intent =
-    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-
 private fun sourceIntent(): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL))
 
 /** A settings screen that is missing on some OEM build must not crash the app. */
