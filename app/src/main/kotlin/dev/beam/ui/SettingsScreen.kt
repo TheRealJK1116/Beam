@@ -56,7 +56,12 @@ private const val PROJECT_URL = "https://github.com/TheRealJK1116/Beam"
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SettingsScreen(container: BeamContainer, onBack: () -> Unit, onOpenDev: () -> Unit) {
+internal fun SettingsScreen(
+    container: BeamContainer,
+    onBack: () -> Unit,
+    onOpenDev: () -> Unit,
+    onOpenDevices: () -> Unit,
+) {
     val context = LocalContext.current
     val settings by container.settingsSnapshot.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -178,6 +183,9 @@ internal fun SettingsScreen(container: BeamContainer, onBack: () -> Unit, onOpen
 
             Spacer(Modifier.height(12.dp))
 
+            TextButton(onClick = onOpenDevices) {
+                Text(stringResource(R.string.setting_devices))
+            }
             TextButton(onClick = { exportLauncher.launch("beam-history.csv") }) {
                 Text(stringResource(R.string.setting_export_history))
             }
@@ -343,4 +351,62 @@ private suspend fun exportHistory(
         context.getString(if (ok) R.string.setting_export_done else R.string.setting_export_failed),
         android.widget.Toast.LENGTH_SHORT,
     ).show()
+}
+
+/** Devices the user has beamed with. Auto-accept can be switched off per device. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DevicesScreen(container: BeamContainer, onBack: () -> Unit) {
+    val records by remember { container.database.transfers().succeeded() }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val settings by container.settingsSnapshot.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val peers = remember(records) { dev.beam.data.history.KnownPeers.from(records) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.setting_devices)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, stringResource(R.string.action_back))
+                    }
+                },
+            )
+        },
+    ) { insets ->
+        Column(
+            Modifier.padding(insets).padding(horizontal = 16.dp),
+        ) {
+            if (peers.isEmpty()) {
+                Text(
+                    stringResource(R.string.devices_empty),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
+                return@Column
+            }
+
+            Text(
+                stringResource(R.string.devices_intro),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            androidx.compose.foundation.lazy.LazyColumn {
+                androidx.compose.foundation.lazy.items(peers, key = { it.stableId }) { peer ->
+                    val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+                        .format(java.util.Date(peer.lastCompletedAt))
+                    SettingSwitch(
+                        title = peer.name,
+                        subtitle = stringResource(R.string.devices_row_sub, peer.beams, date),
+                        checked = peer.stableId !in settings.autoAcceptRevoked,
+                        onChange = { allowed ->
+                            scope.launch { container.settings.setAutoAcceptAllowed(peer.stableId, allowed) }
+                        },
+                    )
+                }
+            }
+        }
+    }
 }

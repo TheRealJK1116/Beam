@@ -128,9 +128,11 @@ class BeamTransferService : Service() {
         val autoAcceptEnabled = container.settingsSnapshot.value.autoAcceptKnownDevices
         container.coordinator.beginReceive(token) { peer ->
             // "Known" means a beam from this device has completed here before.
-            autoAcceptEnabled && runCatching {
-                container.database.transfers().isKnownPeer(peer.stableId)
-            }.getOrDefault(false)
+            autoAcceptEnabled &&
+                peer.stableId !in container.settingsSnapshot.value.autoAcceptRevoked &&
+                runCatching {
+                    container.database.transfers().isKnownPeer(peer.stableId)
+                }.getOrDefault(false)
         }
     }
 

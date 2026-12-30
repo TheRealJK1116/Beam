@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -25,6 +26,8 @@ data class SettingsState(
      * (screen on, possibly still locked) before another phone can beam to it.
      */
     val screenOffReceiving: Boolean = true,
+    /** Devices the user has switched auto-accept off for. They are still asked every time. */
+    val autoAcceptRevoked: Set<String> = emptySet(),
     val deviceName: String = Build.MODEL ?: "Android phone",
     /** Wi-Fi Direct is the preferred radio; switching it off leaves Nearby as the only one. */
     val wifiDirectEnabled: Boolean = true,
@@ -45,6 +48,7 @@ class BeamSettings(context: Context) {
             receivingEnabled = prefs[Keys.receiving] ?: true,
             autoAcceptKnownDevices = prefs[Keys.autoAccept] ?: false,
             screenOffReceiving = prefs[Keys.screenOffReceiving] ?: true,
+            autoAcceptRevoked = prefs[Keys.autoAcceptRevoked] ?: emptySet(),
             deviceName = prefs[Keys.deviceName]?.takeIf { it.isNotBlank() } ?: (Build.MODEL ?: "Android phone"),
             wifiDirectEnabled = prefs[Keys.wifiDirect] ?: true,
             nearbyEnabled = prefs[Keys.nearby] ?: true,
@@ -57,6 +61,11 @@ class BeamSettings(context: Context) {
     suspend fun setAutoAcceptKnownDevices(enabled: Boolean) = edit { it[Keys.autoAccept] = enabled }
 
     suspend fun setScreenOffReceiving(enabled: Boolean) = edit { it[Keys.screenOffReceiving] = enabled }
+
+    suspend fun setAutoAcceptAllowed(peerStableId: String, allowed: Boolean) = edit {
+        val current = it[Keys.autoAcceptRevoked] ?: emptySet()
+        it[Keys.autoAcceptRevoked] = if (allowed) current - peerStableId else current + peerStableId
+    }
 
     suspend fun setSimulationEnabled(enabled: Boolean) = edit { it[Keys.simulation] = enabled }
 
@@ -94,6 +103,7 @@ class BeamSettings(context: Context) {
         val deviceName = stringPreferencesKey("device_name")
         val simulation = booleanPreferencesKey("simulation_enabled")
         val screenOffReceiving = booleanPreferencesKey("screen_off_receiving")
+        val autoAcceptRevoked = stringSetPreferencesKey("auto_accept_revoked")
         val wifiDirect = booleanPreferencesKey("wifi_direct_enabled")
         val nearby = booleanPreferencesKey("nearby_enabled")
     }

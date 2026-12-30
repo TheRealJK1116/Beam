@@ -23,6 +23,9 @@ interface TransferDao {
     @Query("SELECT * FROM transfers ORDER BY completedAt DESC LIMIT :limit")
     fun recent(limit: Int = 200): Flow<List<TransferRecord>>
 
+    @Query("SELECT * FROM transfers WHERE failureReason IS NULL ORDER BY completedAt DESC")
+    fun succeeded(): Flow<List<TransferRecord>>
+
     @Query("SELECT * FROM transfers ORDER BY completedAt ASC")
     suspend fun all(): List<TransferRecord>
 

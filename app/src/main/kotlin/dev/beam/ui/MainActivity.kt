@@ -121,6 +121,13 @@ class MainActivity : ComponentActivity() {
                             container = container,
                             onBack = { navController.popBackStack() },
                             onOpenDev = { navController.navigate("dev") },
+                            onOpenDevices = { navController.navigate("devices") },
+                        )
+                    }
+                    composable("devices") {
+                        DevicesScreen(
+                            container = container,
+                            onBack = { navController.popBackStack() },
                         )
                     }
                     composable("dev") {

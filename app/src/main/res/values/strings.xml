@@ -132,4 +132,8 @@
     <string name="setting_export_history">Export history as CSV</string>
     <string name="setting_export_done">History exported</string>
     <string name="setting_export_failed">Could not write the file</string>
+    <string name="setting_devices">Trusted devices</string>
+    <string name="devices_intro">Beams to these devices are accepted without asking. Switch auto-accept off to be asked each time.</string>
+    <string name="devices_empty">No devices yet. Phones you beam with will appear here.</string>
+    <string name="devices_row_sub">%1$d beams · last on %2$s</string>
 </resources>
