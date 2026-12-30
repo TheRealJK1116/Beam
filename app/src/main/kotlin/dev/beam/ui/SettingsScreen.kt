@@ -182,8 +182,13 @@ internal fun SettingsScreen(
             )
             SettingSwitch(
                 title = stringResource(R.string.setting_screen_off_receiving),
-                subtitle = stringResource(R.string.setting_screen_off_receiving_sub),
+                subtitle = stringResource(
+                    if (qrOnly) R.string.setting_screen_off_receiving_qr_sub
+                    else R.string.setting_screen_off_receiving_sub,
+                ),
                 checked = settings.screenOffReceiving,
+                // QR-only mode refuses taps outright, so this setting has no effect while it is on.
+                enabled = !qrOnly,
                 onChange = { scope.launch { container.settings.setScreenOffReceiving(it) } },
             )
             Spacer(Modifier.height(8.dp))

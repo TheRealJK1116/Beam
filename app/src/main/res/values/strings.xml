@@ -137,7 +137,7 @@
     <string name="action_scan_code">Scan a code</string>
     <string name="code_open">Show my code</string>
     <string name="code_title">Your code</string>
-    <string name="code_sub">The other phone scans it from Send, then Scan a code. It works for about 30 seconds, so refresh if it has expired.</string>
+    <string name="code_sub">The other phone scans it from Send, then Scan a code. The code refreshes itself, and Refresh gives a new one now.</string>
     <string name="code_refresh">Refresh</string>
     <string name="code_unavailable">Beam cannot receive right now. Check receiving, your radios and permissions in Settings.</string>
     <string name="code_qr_description">Code to scan</string>
@@ -159,4 +159,5 @@
     <string name="setting_trusted">Trusted devices</string>
     <string name="table_device">Device</string>
     <string name="table_auto_accept">Auto-accept</string>
+    <string name="setting_screen_off_receiving_qr_sub">Not used in QR-only mode, which does not accept taps</string>
 </resources>

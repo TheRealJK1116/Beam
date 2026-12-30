@@ -1,5 +1,10 @@
 package dev.beam.ui
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
@@ -75,8 +80,10 @@ class CodeActivity : ComponentActivity() {
 @Composable
 private fun CodeScreen(container: BeamContainer, onClose: () -> Unit) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var generation by remember { mutableIntStateOf(0) }
     var code by remember { mutableStateOf<String?>(null) }
+    var mintedAt by remember { mutableLongStateOf(0L) }
     var unavailable by remember { mutableStateOf(false) }
 
     // A new code is minted each time: the receive window is short, so an old code goes stale.
@@ -89,7 +96,22 @@ private fun CodeScreen(container: BeamContainer, onClose: () -> Unit) {
             unavailable = false
             // Not announced: the incoming screen opens when a phone actually asks to send.
             BeamTransferService.startReceiving(context, token, announce = false)
+            mintedAt = System.currentTimeMillis()
             code = SessionTokenText.encode(token)
+        }
+    }
+
+    // Refresh before the code goes stale. Only while the screen is visible: starting the receive
+    // service from the background is refused, and nobody is there to scan it anyway. The timer
+    // is measured from when the code was minted, so returning after a while refreshes at once.
+    // A refresh restarts the receive, so it waits for any transfer in progress to finish.
+    LaunchedEffect(code) {
+        if (code == null) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val wait = mintedAt + CODE_REFRESH_MS - System.currentTimeMillis()
+            if (wait > 0) delay(wait)
+            while (container.coordinator.hasActiveTransfer) delay(ACTIVE_CHECK_MS)
+            generation++
         }
     }
 
@@ -149,6 +171,10 @@ private fun CodeScreen(container: BeamContainer, onClose: () -> Unit) {
 }
 
 private const val QR_PX = 720
+
+/** A code is good for the 30-second receive window, so refresh a little before that. */
+private const val CODE_REFRESH_MS = 25_000L
+private const val ACTIVE_CHECK_MS = 1_000L
 
 /** Renders the text as a black-on-white QR code. Pure computation: no Android state involved. */
 private fun qrBitmap(text: String, sizePx: Int): Bitmap {
