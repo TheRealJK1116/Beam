@@ -73,6 +73,7 @@ import dev.beam.BeamDebug
 import dev.beam.BeamPermissions
 import dev.beam.R
 import dev.beam.ReceivedFile
+import dev.beam.core.model.PayloadManifest
 import dev.beam.data.history.TransferRecord
 import dev.beam.ui.theme.BeamTheme
 import kotlinx.coroutines.flow.map
@@ -382,6 +383,33 @@ private fun Context.startBeam(uris: List<Uri>) {
  */
 private fun Context.openReceived(record: TransferRecord) {
     val uri = record.primaryUri?.takeIf { it.isNotBlank() }?.let(Uri::parse) ?: return
+
+    // A note or link is stored as a text file. A link is opened in the browser only because
+    // the user asked for it here, and only if it is a web address.
+    if (record.kind == PayloadManifest.Kind.URL.name || record.kind == PayloadManifest.Kind.TEXT.name) {
+        val text = runCatching {
+            contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }.getOrNull()?.trim()
+
+        if (record.kind == PayloadManifest.Kind.URL.name) {
+            val link = text?.let(Uri::parse)?.takeIf { it.scheme == "http" || it.scheme == "https" }
+            if (link != null) {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, link)) }
+                    .onFailure { Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show() }
+            } else {
+                Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "text/plain").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        }.onFailure {
+            Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show()
+        }
+        return
+    }
+
     val type = ReceivedFile.mimeType(contentResolver, uri, record.label)
 
     // No check for install permission before an APK, deliberately. Opening one is not the same

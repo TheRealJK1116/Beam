@@ -19,6 +19,8 @@ import dev.beam.data.history.TransferDao
 import dev.beam.data.history.TransferRecord
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -230,6 +232,22 @@ class TransferCoordinator(
                  */
                 val listeners = java.util.concurrent.ConcurrentHashMap<TransportId, Job>()
 
+                /*
+                 * The advertising window. Without this the receiver listened for ever when
+                 * nobody came: an unanswered tap held the foreground service, the notification
+                 * and the radio locks until the wake lock's cap ran out. The window only
+                 * applies until a sender claims the beam; a transfer in progress is never cut
+                 * off by it, since large legitimate transfers take as long as they take.
+                 */
+                val window = launch {
+                    delay(HandshakeTimeouts.advertisingWindow)
+                    if (winner.get() == null) {
+                        Log.i(TAG, "no sender within ${HandshakeTimeouts.advertisingWindow}; stopping")
+                        dispatch(HandshakeEvent.Timeout)
+                        listeners.values.forEach { it.cancel() }
+                    }
+                }
+
                 candidates.forEach { transport ->
                     listeners[transport.id] = launch {
                         events(transport).collect { event ->
@@ -262,6 +280,9 @@ class TransferCoordinator(
                         }
                     }
                 }
+
+                listeners.values.joinAll()
+                window.cancel()
             }
 
             if (!_state.value.isTerminal) {

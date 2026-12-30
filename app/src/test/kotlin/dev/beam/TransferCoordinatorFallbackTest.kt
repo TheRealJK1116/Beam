@@ -26,10 +26,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import dev.beam.core.session.HandshakeTimeouts
+import kotlinx.coroutines.awaitCancellation
 
 /**
  * A transport can claim to be available and still fail the moment it runs — a Wi-Fi Direct
@@ -63,6 +67,31 @@ class TransferCoordinatorFallbackTest {
             emit(TransferEvent.Discovering)
             emit(TransferEvent.Failed(TransferError.TransportUnavailable(id, "simulated group failure")))
         }
+    }
+
+    /** Advertises for ever and never answers: the nobody-came-to-the-tap case. */
+    private class SilentTransport(override val id: TransportId) : Transport {
+        var stopped = false
+
+        override suspend fun isAvailable() = true
+
+        override fun receive(
+            token: SessionToken,
+            sink: PayloadSink,
+            decide: suspend (PayloadManifest, DeviceInfo) -> Boolean,
+        ): Flow<TransferEvent> = flow {
+            try {
+                awaitCancellation()
+            } finally {
+                stopped = true
+            }
+        }
+
+        override fun send(
+            token: SessionToken,
+            payload: BeamPayload,
+            source: PayloadSource,
+        ): Flow<TransferEvent> = flow { awaitCancellation() }
     }
 
     private class RecordingDao : TransferDao {
@@ -215,5 +244,27 @@ class TransferCoordinatorFallbackTest {
         assertThat(coordinator.state.value).isInstanceOf(HandshakeState.Complete::class.java)
         assertThat(receiverSink.received).isNotEmpty()
         sender.cancel()
+    }
+
+    @Test
+    fun `a receiver that nobody comes to stops advertising after the window`() = runTest {
+        val silent = SilentTransport(TransportId.WIFI_DIRECT)
+        val coordinator = TransferCoordinator(
+            registry = TransportRegistry(listOf(silent)),
+            source = MemoryPayloadSource(),
+            sink = MemoryPayloadSink(),
+            dao = { RecordingDao() },
+            scope = this,
+        )
+
+        coordinator.beginReceive(token(TransportId.WIFI_DIRECT)) { true }
+        advanceTimeBy(HandshakeTimeouts.advertisingWindow - 1.seconds)
+        assertThat(silent.stopped).isFalse()
+
+        advanceTimeBy(2.seconds)
+        advanceUntilIdle()
+
+        assertThat(silent.stopped).isTrue()
+        assertThat(coordinator.state.value).isInstanceOf(HandshakeState.Failed::class.java)
     }
 }

@@ -16,6 +16,9 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Reads outgoing bytes out of whatever the share sheet handed us. */
 class AndroidPayloadSource(context: Context) : PayloadSource {
@@ -148,7 +151,37 @@ class AndroidPayloadSink(
             )
     }
 
-    override suspend fun acceptText(manifest: PayloadManifest, text: String): String = text
+    /**
+     * Saves a received note or link as a plain-text file in the Beam folder.
+     *
+     * Text used to be handed back as a bare string and dropped, while the receive screen said
+     * the beam was saved to the Beam folder. A file keeps it, makes the history row openable,
+     * and needs no database migration. The file is published at once: a note is one small
+     * write, so there is no half-written state to hide.
+     */
+    override suspend fun acceptText(manifest: PayloadManifest, text: String): String =
+        withContext(Dispatchers.IO) {
+            val label = if (manifest.kind == PayloadManifest.Kind.URL) "link" else "note"
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "Beam $label $stamp.txt")
+                put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePathFor("text/plain"))
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Could not create a file for the $label")
+            try {
+                val out = resolver.openOutputStream(uri)
+                    ?: throw IOException("Could not write the $label")
+                out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            } catch (e: Exception) {
+                runCatching { resolver.delete(uri, null, null) }
+                throw e
+            }
+            uri.toString()
+        }
 
     private fun collectionFor(mimeType: String): Uri = when {
         mimeType.startsWith("image/") -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI

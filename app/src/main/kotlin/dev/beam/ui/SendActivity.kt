@@ -109,8 +109,10 @@ class SendActivity : ComponentActivity() {
                 val failed by resolveError.collectAsStateWithLifecycle()
                 val isReady by ready.collectAsStateWithLifecycle()
                 val isNfcOn by nfcOn.collectAsStateWithLifecycle()
+                val tapError by tapFailures.collectAsStateWithLifecycle()
 
                 SendScreen(
+                    tapError = tapError,
                     // A receive running in the background is not this screen's business.
                     state = state.takeIf { it.belongsTo(Role.SENDER) } ?: HandshakeState.Idle,
                     payload = current,
@@ -184,6 +186,7 @@ class SendActivity : ComponentActivity() {
             reader.taps().collect { result ->
                 when (result) {
                     is TapResult.Success -> {
+                        tapFailures.value = null
                         val toSend = payload.value ?: return@collect
                         if (!container.coordinator.isBusy) {
                             // Guard the process first: a large beam outlives this screen.
@@ -210,6 +213,8 @@ class SendActivity : ComponentActivity() {
 
 @Composable
 private fun SendScreen(
+    /** Why the last tap did not start a beam, if it did not. Shown until the next tap works. */
+    tapError: String?,
     state: HandshakeState,
     payload: BeamPayload?,
     nothingToSend: Boolean,
@@ -313,6 +318,16 @@ private fun SendScreen(
                         )
                     }
                 }
+            }
+
+            if (tapError != null && !needsPermissions && state !is HandshakeState.Complete) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = tapError,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
             }
 
             Spacer(Modifier.height(32.dp))
