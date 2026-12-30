@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        publishShortcuts()
 
         setContent {
             BeamTheme {
@@ -151,6 +152,22 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+/**
+ * A launcher long-press shortcut to this phone's code. Set here rather than in the Application,
+ * because the Application also starts on the NFC tap path and must stay cheap.
+ */
+private fun MainActivity.publishShortcuts() {
+    val manager = getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
+    val shortcut = android.content.pm.ShortcutInfo.Builder(this, "show_code")
+        .setShortLabel(getString(R.string.code_open))
+        .setLongLabel(getString(R.string.code_open))
+        .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_tile_receiving))
+        .setIntent(Intent(Intent.ACTION_VIEW, null, this, CodeActivity::class.java))
+        .build()
+    runCatching { manager.dynamicShortcuts = listOf(shortcut) }
+        .onFailure { android.util.Log.w("BeamShortcuts", "Could not publish shortcuts", it) }
 }
 
 // ------------------------------------------------------------------ permissions
