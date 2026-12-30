@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CallMade
 import androidx.compose.material.icons.filled.CallReceived
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.TextFields
@@ -114,6 +116,13 @@ class MainActivity : ComponentActivity() {
                             container = container,
                             permissions = permissions,
                             onOpenSettings = { navController.navigate("settings") },
+                            onOpenReceived = { navController.navigate("received") },
+                        )
+                    }
+                    composable("received") {
+                        ReceivedScreen(
+                            container = container,
+                            onBack = { navController.popBackStack() },
                         )
                     }
                     composable("settings") {
@@ -152,6 +161,7 @@ private fun HomeScreen(
     container: BeamContainer,
     permissions: PermissionUiState,
     onOpenSettings: () -> Unit,
+    onOpenReceived: () -> Unit,
 ) {
     val history by remember { container.database.transfers().recent() }
         .collectAsState(initial = emptyList())
@@ -175,6 +185,9 @@ private fun HomeScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
+                    IconButton(onClick = onOpenReceived) {
+                        Icon(Icons.Default.Inbox, stringResource(R.string.received_title))
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Default.Settings, stringResource(R.string.title_settings))
                     }
@@ -257,7 +270,7 @@ private fun EmptyHistory(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun HistoryRow(record: TransferRecord, onOpen: () -> Unit) {
+private fun HistoryRow(record: TransferRecord, onOpen: () -> Unit, onShare: (() -> Unit)? = null) {
     // Only a received file that still has somewhere to point can be opened; a sent file
     // belongs to whatever app it came from, and a failed one has nothing behind it.
     val openable = !record.outgoing && record.succeeded && !record.primaryUri.isNullOrBlank()
@@ -283,6 +296,15 @@ private fun HistoryRow(record: TransferRecord, onOpen: () -> Unit) {
                 )
             },
             headlineContent = { Text(record.label) },
+            trailingContent = if (onShare != null && openable) {
+                {
+                    IconButton(onClick = onShare) {
+                        Icon(Icons.Default.Share, stringResource(R.string.received_share))
+                    }
+                }
+            } else {
+                null
+            },
             supportingContent = {
                 val when_ = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
                     .format(Date(record.completedAt))
@@ -388,6 +410,67 @@ private fun Context.startBeam(uris: List<Uri>) {
  * The URI was recorded when the file was committed and has been sitting unused ever since,
  * which meant Beam could tell you something had arrived but not show it to you.
  */
+/** Sends a received file on to another app. Only the file itself is shared, with read access. */
+private fun Context.shareReceived(record: TransferRecord) {
+    val uri = record.primaryUri?.takeIf { it.isNotBlank() }?.let(Uri::parse) ?: return
+    val intent = Intent(Intent.ACTION_SEND)
+        .setType(ReceivedFile.mimeType(contentResolver, uri, record.label))
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { startActivity(Intent.createChooser(intent, null)) }
+        .onFailure { Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show() }
+}
+
+/** Everything this phone has received, newest first, with open and share on each. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReceivedScreen(container: BeamContainer, onBack: () -> Unit) {
+    val history by remember { container.database.transfers().recent() }
+        .collectAsState(initial = emptyList())
+    val received = remember(history) { history.filter { !it.outgoing } }
+    val context = LocalContext.current
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.received_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, stringResource(R.string.action_back))
+                    }
+                },
+            )
+        },
+    ) { insets ->
+        if (received.isEmpty()) {
+            Text(
+                stringResource(R.string.received_empty),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(insets).padding(24.dp),
+            )
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(
+                    top = insets.calculateTopPadding() + 8.dp,
+                    bottom = insets.calculateBottomPadding() + 16.dp,
+                    start = 16.dp,
+                    end = 16.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(received, key = { it.id }) { record ->
+                    HistoryRow(
+                        record,
+                        onOpen = { context.openReceived(record) },
+                        onShare = { context.shareReceived(record) },
+                    )
+                }
+            }
+        }
+    }
+}
+
 private fun Context.openReceived(record: TransferRecord) {
     val uri = record.primaryUri?.takeIf { it.isNotBlank() }?.let(Uri::parse) ?: return
 

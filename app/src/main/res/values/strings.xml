@@ -136,4 +136,7 @@
     <string name="devices_intro">Beams to these devices are accepted without asking. Switch auto-accept off to be asked each time.</string>
     <string name="devices_empty">No devices yet. Phones you beam with will appear here.</string>
     <string name="devices_row_sub">%1$d beams · last on %2$s</string>
+    <string name="received_title">Received</string>
+    <string name="received_empty">Nothing received yet.</string>
+    <string name="received_share">Share</string>
 </resources>
