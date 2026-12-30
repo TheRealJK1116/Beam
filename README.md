@@ -2,7 +2,7 @@
 
 Touch two phones together and the thing on one of them lands on the other.
 
-Version 1.0.0-rc7 (versionCode 6).
+Version 1.0.0-rc8 (versionCode 7).
 
 Samsung S Beam and Android Beam are gone — NDEF push was deprecated in Android 10 and removed
 in 14 — so Beam rebuilds that interaction out of the primitives that still exist: **NFC Host
@@ -116,7 +116,7 @@ Requires JDK 21 (set `JAVA_HOME` to it; `gradle.properties` no longer pins a mac
 
 ## Developer simulation
 
-Debug builds only (if you want one my dc is [here](https://discord.com/users/1217159751440269364)), under Settings → Developer:
+Debug builds only, under Settings → Developer:
 
 - **Simulate an incoming tap** — mints a real session and runs the real receive flow, so the
   foreground service, notification and confirmation screen can be exercised on one phone.
@@ -131,7 +131,7 @@ simulator (verified: no `FakeTransport` in the release dex).
 
 Working on hardware, between a Nothing A069 and a Pixel 6, both Android 17. The results below
 were measured on earlier builds. The QR fallback, the trusted-devices table, the screen-off and
-locked-phone setting, and the rc7 features have not been tested on hardware yet.
+locked-phone setting, and the rc7 and rc8 features have not been tested on hardware yet.
 
 Verified end to end:
 
@@ -194,7 +194,7 @@ stops advertising and reports that nobody came.
 - Locked-phone receive has not been verified on hardware. The service answers on a locked phone
   (`requireDeviceUnlock="false"`), and the screen-off setting decides whether a tap is accepted.
   The accept prompt still needs an answer before anything is written.
-- The QR fallback and the rc7 features (send again, copy, history filter, the code refresh) have
+- The QR fallback and the rc7 and rc8 features (send again, copy, history filter, the code refresh) have
   not been tested on a device.
 - Received notes and links are saved as `.txt` files in `Downloads/Beam`, which the history
   opens. A web link opens in the browser only when tapped in history.

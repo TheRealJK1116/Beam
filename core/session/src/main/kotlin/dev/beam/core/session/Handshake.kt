@@ -94,7 +94,11 @@ sealed interface HandshakeEvent {
 /** How long each stage is allowed to take before [HandshakeEvent.Timeout] should be fed in. */
 object HandshakeTimeouts {
     val awaitingTap: Duration = 60.seconds
-    val discovery: Duration = 10.seconds
+    /**
+     * Covers a Wi-Fi Direct connect, which is allowed up to 20 seconds in the transport. A
+     * shorter stage would cut a slow but working group formation off before it finished.
+     */
+    val discovery: Duration = 30.seconds
     val authentication: Duration = 8.seconds
     val acceptance: Duration = 30.seconds
 

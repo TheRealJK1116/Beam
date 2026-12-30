@@ -27,8 +27,8 @@ android {
         applicationId = "dev.beam"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 6
-        versionName = "1.0.0-rc7"
+        versionCode = 7
+        versionName = "1.0.0-rc8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
