@@ -1,5 +1,7 @@
 package dev.beam.ui
 
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.foundation.combinedClickable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.material.icons.filled.ContentCopy
@@ -188,6 +190,7 @@ private fun HomeScreen(
     var composingText by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
     val lastSent by container.lastSent.collectAsState()
+    val scope = rememberCoroutineScope()
 
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -284,7 +287,11 @@ private fun HomeScreen(
                     }
                 }
                 items(shown, key = { it.id }) { record ->
-                    HistoryRow(record, onOpen = { context.openReceived(record) })
+                    HistoryRow(
+                        record,
+                        onOpen = { context.openReceived(record) },
+                        onDelete = { scope.launch { container.database.transfers().delete(record.id) } },
+                    )
                 }
             }
         }
@@ -314,7 +321,12 @@ private fun EmptyHistory(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun HistoryRow(record: TransferRecord, onOpen: () -> Unit, onShare: (() -> Unit)? = null) {
+private fun HistoryRow(
+    record: TransferRecord,
+    onOpen: () -> Unit,
+    onShare: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+) {
     // Only a received file that still has somewhere to point can be opened; a sent file
     // belongs to whatever app it came from, and a failed one has nothing behind it.
     val openable = !record.outgoing && record.succeeded && !record.primaryUri.isNullOrBlank()
@@ -323,9 +335,37 @@ private fun HistoryRow(record: TransferRecord, onOpen: () -> Unit, onShare: (() 
         (record.kind == PayloadManifest.Kind.TEXT.name || record.kind == PayloadManifest.Kind.URL.name)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // A long press asks before removing the row. Only history is changed; the file stays.
+    var confirmDelete by remember { mutableStateOf(false) }
+    val longClick: (() -> Unit)? = if (onDelete != null) ({ confirmDelete = true }) else null
+
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.history_delete_title)) },
+            text = { Text(stringResource(R.string.history_delete_text)) },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onDelete() }) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 
     Card(
-        modifier = if (openable) Modifier.clickable(onClick = onOpen) else Modifier,
+        modifier = if (openable || onDelete != null) {
+            Modifier.combinedClickable(
+                onClick = { if (openable) onOpen() },
+                onLongClick = longClick,
+            )
+        } else {
+            Modifier
+        },
         colors = CardDefaults.cardColors(
             containerColor = if (record.succeeded) {
                 MaterialTheme.colorScheme.surfaceContainer
@@ -490,6 +530,7 @@ private fun ReceivedScreen(container: BeamContainer, onBack: () -> Unit, onOpenC
     val settings by container.settingsSnapshot.collectAsState()
     // The same rule as Home: the code is offered in QR-only mode, or when it is switched on.
     val showCode = QrPolicy.qrOnly(settings.qrOnlyMode, BeamRadios.hasNfc(context)) || settings.showCodeButton
+    val scope = rememberCoroutineScope()
 
     Scaffold(
         topBar = {
@@ -501,6 +542,9 @@ private fun ReceivedScreen(container: BeamContainer, onBack: () -> Unit, onOpenC
                     }
                 },
                 actions = {
+                    IconButton(onClick = { context.openBeamFolder() }) {
+                        Icon(Icons.Default.FolderOpen, stringResource(R.string.received_open_folder))
+                    }
                     if (showCode) {
                         IconButton(onClick = onOpenCode) {
                             Icon(Icons.Default.QrCode, stringResource(R.string.code_open))
@@ -532,6 +576,7 @@ private fun ReceivedScreen(container: BeamContainer, onBack: () -> Unit, onOpenC
                         record,
                         onOpen = { context.openReceived(record) },
                         onShare = { context.shareReceived(record) },
+                        onDelete = { scope.launch { container.database.transfers().delete(record.id) } },
                     )
                 }
             }
@@ -590,6 +635,19 @@ private suspend fun Context.copyReceivedText(record: TransferRecord) {
     }
     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Beam", text.trim()))
     Toast.makeText(this, getString(R.string.received_copied), Toast.LENGTH_SHORT).show()
+}
+
+/** Opens Downloads/Beam in the file manager. Other kinds of file go to their own Beam folders. */
+private fun Context.openBeamFolder() {
+    val folder = android.provider.DocumentsContract.buildDocumentUri(
+        "com.android.externalstorage.documents",
+        "primary:Download/Beam",
+    )
+    val intent = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(folder, android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { startActivity(intent) }
+        .onFailure { Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show() }
 }
 
 private fun Context.openReceived(record: TransferRecord) {

@@ -1,5 +1,6 @@
 package dev.beam.ui
 
+import dev.beam.ui.components.TransferDetails
 import dev.beam.QrPolicy
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -344,6 +345,10 @@ private fun SendScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+
+            if (state is HandshakeState.Transferring && !needsPermissions) {
+                TransferDetails(state)
+            }
 
             if (payload != null && state !is HandshakeState.Complete) {
                 Spacer(Modifier.height(32.dp))

@@ -82,6 +82,14 @@ private fun CodeScreen(container: BeamContainer, onClose: () -> Unit) {
     var generation by remember { mutableIntStateOf(0) }
     var code by remember { mutableStateOf<String?>(null) }
     var mintedAt by remember { mutableLongStateOf(0L) }
+    // Ticks once a second so the countdown on screen stays current.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
     var unavailable by remember { mutableStateOf(false) }
 
     // A new code is minted each time: the receive window is short, so an old code goes stale.
@@ -151,6 +159,16 @@ private fun CodeScreen(container: BeamContainer, onClose: () -> Unit) {
                 Spacer(Modifier.height(16.dp))
                 Text(
                     stringResource(R.string.code_sub),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(
+                        R.string.code_refresh_in,
+                        ((mintedAt + CODE_REFRESH_MS - now) / 1_000).coerceAtLeast(0L),
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

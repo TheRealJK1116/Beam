@@ -1,5 +1,6 @@
 package dev.beam.ui
 
+import dev.beam.ui.components.TransferDetails
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -206,7 +207,8 @@ private fun ReceiveScreen(
                         textAlign = TextAlign.Center,
                     )
 
-                    Spacer(Modifier.height(32.dp))
+                    (state as? HandshakeState.Transferring)?.let { TransferDetails(it) }
+                    Spacer(Modifier.height(16.dp))
                     // Until now a receiver could only wait: having accepted, there was no way
                     // to stop a file you had changed your mind about.
                     TextButton(onClick = onCancel) {

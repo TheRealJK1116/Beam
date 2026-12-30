@@ -169,4 +169,17 @@
     <string name="filter_received">Received</string>
     <string name="filter_failed">Failed</string>
     <string name="history_filter_empty">Nothing matches this filter.</string>
+    <string name="action_delete">Remove</string>
+    <string name="history_delete_title">Remove from history?</string>
+    <string name="history_delete_text">This removes the entry from Beam\'s history. The file itself is not deleted.</string>
+    <string name="received_open_folder">Open the Beam folder</string>
+    <string name="code_refresh_in">Refreshes in %1$d s</string>
+    <string name="details_show">Details</string>
+    <string name="details_hide">Hide details</string>
+    <string name="details_speed">Speed: %1$s per second</string>
+    <string name="details_speed_unknown">Measuring speed…</string>
+    <string name="details_left">About %1$s left</string>
+    <string name="details_left_unknown">Working out the time left…</string>
+    <string name="details_seconds">%1$d s</string>
+    <string name="details_minutes">%1$d min %2$d s</string>
 </resources>

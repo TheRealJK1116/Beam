@@ -52,6 +52,18 @@ class BeamTransferService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_CANCEL -> {
+                // From the progress notification: stop whatever is running.
+                container.coordinator.cancel()
+                if (!container.coordinator.isBusy) stopSelf()
+            }
+
+            ACTION_DECLINE -> {
+                // From the offer notification: answer no to the prompt that is waiting.
+                container.coordinator.pendingDecision.value?.decline()
+                if (!container.coordinator.isBusy) stopSelf()
+            }
+
             ACTION_SEND_GUARD -> {
                 // The sending activity can be backgrounded or the screen locked mid-transfer;
                 // the transfer itself lives in TransferCoordinator at application scope, so
@@ -230,8 +242,18 @@ class BeamTransferService : Service() {
                 }
             )
             .setProgress(100, (state.fraction * 100).toInt(), state.totalBytes <= 0)
+            .addAction(0, getString(R.string.action_cancel), servicePendingIntent(ACTION_CANCEL, 1))
             .build()
     }
+
+    /** A notification button that starts this service with [action]. */
+    private fun servicePendingIntent(action: String, requestCode: Int): PendingIntent =
+        PendingIntent.getService(
+            this,
+            requestCode,
+            Intent(this, BeamTransferService::class.java).setAction(action),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
     private fun baseNotification(): NotificationCompat.Builder =
         NotificationCompat.Builder(this, CHANNEL_TRANSFER)
@@ -274,6 +296,7 @@ class BeamTransferService : Service() {
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setContentIntent(pending)
             .setAutoCancel(true)
+            .addAction(0, getString(R.string.action_decline), servicePendingIntent(ACTION_DECLINE, 2))
 
         // Only worth attaching when the system will honour it. From Android 14 this is a
         // special access that Beam is not granted by default, and an unhonoured full-screen
@@ -335,6 +358,8 @@ class BeamTransferService : Service() {
         private const val EXTRA_TOKEN = "dev.beam.extra.TOKEN"
         private const val EXTRA_ANNOUNCE = "dev.beam.extra.ANNOUNCE"
         private const val ACTION_SEND_GUARD = "dev.beam.action.SEND_GUARD"
+        private const val ACTION_CANCEL = "dev.beam.action.CANCEL"
+        private const val ACTION_DECLINE = "dev.beam.action.DECLINE"
 
         /** Upper bound on a single beam; the lock is released on completion long before this. */
         private const val MAX_TRANSFER_MILLIS = 30L * 60L * 1000L

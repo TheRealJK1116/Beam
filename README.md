@@ -104,6 +104,11 @@ Settings also exports history as CSV and clears it, and **About** shows the vers
 - Received notes and links can be copied from the history row, and the received screen can show
   the code.
 - The history list can be filtered to sent, received, or failed beams.
+- Long-press a history row to remove it from history. The file itself is kept.
+- The progress notification has a Cancel button, and the offer notification has a Decline button.
+- The send and receive screens have a Details drop-down with speed and time left.
+- The code screen shows how long until the code refreshes.
+- The received screen has an Open the Beam folder button.
 
 ## Building
 
