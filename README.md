@@ -64,7 +64,7 @@ changing one list in `BeamContainer`.
 ./gradlew assembleDebug  # app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Requires JDK 21 (pinned in `gradle.properties`) and an Android SDK with platform 37.
+Requires JDK 21 (set `JAVA_HOME` to it; `gradle.properties` no longer pins a machine path) and an Android SDK with platform 37 (Android 17, API 37, which is both `compileSdk` and `targetSdk`).
 
 ## Developer simulation
 

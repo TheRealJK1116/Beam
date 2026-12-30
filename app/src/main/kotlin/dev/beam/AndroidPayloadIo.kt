@@ -67,23 +67,6 @@ class AndroidPayloadSink(
     private fun String.identifiesAPeer(): Boolean =
         isNotBlank() && this != "pending" && this != "unverified" && this != "unknown"
 
-    override suspend fun heldBytes(entry: PayloadManifest.Entry, peerStableId: String): Long =
-        withContext(Dispatchers.IO) {
-            if (!peerStableId.identifiesAPeer()) return@withContext 0L
-            val record = partials().find(keyFor(entry, peerStableId)) ?: return@withContext 0L
-
-            // Trust the file, not the bookkeeping: the row could outlive the bytes if the user
-            // cleared storage, and resuming from a length that is not there would corrupt the
-            // file in a way the digest would only catch at the very end.
-            val actual = runCatching { lengthOf(Uri.parse(record.uri)) }.getOrNull()
-            if (actual == null || actual <= 0L || actual != record.bytesWritten) {
-                forget(record)
-                0L
-            } else {
-                actual
-            }
-        }
-
     override suspend fun resume(entry: PayloadManifest.Entry, peerStableId: String): PayloadSink.Resumed? =
         withContext(Dispatchers.IO) {
             if (!peerStableId.identifiesAPeer()) return@withContext null
