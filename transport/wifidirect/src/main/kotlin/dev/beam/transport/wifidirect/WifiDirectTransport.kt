@@ -43,18 +43,15 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Wi-Fi Direct transport. No Play Services, no Bluetooth, no pairing dialog.
  *
- * Nearby Connections always raises its control channel over Bluetooth or BLE, which makes
- * Android show a pairing dialog — the precise ceremony a tap exists to abolish. This backend
- * avoids the problem by not needing discovery at all: the NFC tap already carried a nonce and
- * a secret, both sides derive the same [GroupCredentials] from them, the receiver creates a
- * group with exactly those credentials and the sender joins a network whose name and
- * passphrase it already knows.
+ * This backend avoids the pairing-dialog ceremony a tap exists to abolish by not needing
+ * discovery at all: the NFC tap already carried a nonce and a secret, both sides derive the
+ * same [GroupCredentials] from them, the receiver creates a group with exactly those
+ * credentials and the sender joins a network whose name and passphrase it already knows.
  *
  * The receiver is always the group owner and therefore the server; the sender connects to it
- * on [PORT]. The payload is protected by WPA2 using a key derived from the tap, so unlike the
- * Nearby path there is no reliance on a third party for confidentiality. The frame-level
- * proof-of-tap is still exchanged, because a correct implementation should not depend on the
- * link layer alone.
+ * on [PORT]. The payload is protected by WPA2 using a key derived from the tap, so there is
+ * no reliance on a third party for confidentiality. The frame-level proof-of-tap is still
+ * exchanged, because a correct implementation should not depend on the link layer alone.
  */
 class WifiDirectTransport(
     context: Context,
@@ -589,9 +586,9 @@ class WifiDirectTransport(
         const val RETRY_INTERVAL_MILLIS = 400L
 
         /**
-         * Binds the proof to this session. Unlike the Nearby path there are no connection
-         * digits to mix in, but the WPA2 key is itself derived from the tap, so only a device
-         * that tapped can be on this network at all.
+         * Binds the proof to this session. There are no connection digits to mix in, but the
+         * WPA2 key is itself derived from the tap, so only a device that tapped can be on this
+         * network at all.
          */
         fun authContext(token: SessionToken): String = token.advertisingName
     }

@@ -27,15 +27,11 @@ data class SessionToken(
     }
 
     /**
-     * The advertising name the receiver publishes and the sender scans for. Short on purpose:
-     * Nearby endpoint names are size-limited, and this is the only part that goes over the air
-     * in the clear.
+     * The name the receiver publishes and the sender scans for. Short on purpose: it is the
+     * only part that goes over the air in the clear, and the Wi-Fi Direct group name derived
+     * from the same nonce is what the sender actually joins.
      */
     val advertisingName: String get() = NAME_PREFIX + nonce.toHex()
-
-    /** Picks the best transport both sides support, preferring our own ordering. */
-    fun negotiate(ourTransports: List<TransportId>): TransportId? =
-        ourTransports.firstOrNull { it in transports }
 
     // ByteArray fields force hand-written equality.
     override fun equals(other: Any?): Boolean {

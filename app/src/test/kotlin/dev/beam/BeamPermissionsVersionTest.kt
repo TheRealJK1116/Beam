@@ -53,9 +53,9 @@ class BeamPermissionsVersionTest {
     }
 
     @Test
-    fun `every version needs the bluetooth trio, whatever else changes`() {
+    fun `no version asks for bluetooth, because beam has no bluetooth backend`() {
         for (sdk in 31..37) {
-            assertThat(BeamPermissions.requiredFor(sdk)).containsAtLeast(
+            assertThat(BeamPermissions.requiredFor(sdk)).containsNoneOf(
                 Manifest.permission.BLUETOOTH_ADVERTISE,
                 Manifest.permission.BLUETOOTH_CONNECT,
                 Manifest.permission.BLUETOOTH_SCAN,

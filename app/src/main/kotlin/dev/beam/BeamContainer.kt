@@ -4,12 +4,10 @@ import android.content.Context
 import dev.beam.core.model.DeviceInfo
 import dev.beam.core.model.TransportId
 import dev.beam.core.session.SessionToken
-import dev.beam.core.transport.Transport
 import dev.beam.core.transport.TransportRegistry
 import dev.beam.data.history.HistoryDatabase
 import dev.beam.data.settings.BeamSettings
 import dev.beam.data.settings.SettingsState
-import dev.beam.transport.nearby.NearbyTransport
 import dev.beam.transport.wifidirect.WifiDirectTransport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +36,7 @@ class BeamContainer(private val context: Context) {
 
     /**
      * A tap is answered on a binder thread in a few milliseconds, which is no place to read a
-     * DataStore or query Play Services. Both are mirrored here and kept warm instead.
+     * DataStore. Settings are mirrored here and kept warm instead.
      */
     private val _settingsSnapshot = MutableStateFlow(SettingsState())
     val settingsSnapshot: StateFlow<SettingsState> get() = _settingsSnapshot
@@ -47,36 +45,21 @@ class BeamContainer(private val context: Context) {
      * Seeded with every registered backend rather than left empty.
      *
      * A tap on a closed phone is answered from a cold process, before the availability probe
-     * has had a chance to run - which is precisely when this is read. Starting empty meant
-     * that tap fell back to a hardcoded Nearby and silently gave up Wi-Fi Direct, so the
-     * beam most likely to need the good path got the one that needs Play Services and
-     * produces a Bluetooth pairing dialog.
-     *
-     * Over-offering is the safe direction: the sender negotiates, and if a backend turns out
-     * not to work the transport fallback moves on to the next.
+     * has had a chance to run - which is precisely when this is read. Starting empty would
+     * offer the sender nothing at all, so the registered radio is seeded instead.
      */
     private val _availableTransports = MutableStateFlow<List<TransportId>>(emptyList())
     val availableTransports: StateFlow<List<TransportId>> get() = _availableTransports
 
-    private val nearby = NearbyTransport(
-        context = context,
-        localDevice = { localDevice() },
-    )
-
     private val wifiDirect = WifiDirectTransport(context) { localDevice() }
 
     /**
-     * Preference order, and Wi-Fi Direct now leads it.
-     *
-     * Nearby Connections always raises its control channel over Bluetooth, which makes Android
-     * show a pairing dialog and fails outright when Bluetooth cannot connect. Wi-Fi Direct
-     * derives its credentials from the tap, so it needs no discovery, no pairing and no Play
-     * Services. Nearby stays as the fallback for devices where Wi-Fi Direct is unavailable.
+     * Wi-Fi Direct is the only radio transport. It derives its credentials from the tap, so it
+     * needs no discovery, no pairing and no Google Play Services.
      */
     val registry: TransportRegistry = TransportRegistry(
         buildList {
             add(wifiDirect)
-            add(nearby)
             BeamDebug.extraTransports(context)?.let(::addAll)
         }
     )
@@ -87,7 +70,7 @@ class BeamContainer(private val context: Context) {
      * Not `registry.ids`: in a debug build that also contains the simulator, which must never
      * be advertised to another phone - it is a loopback no other device can reach.
      */
-    private val realTransportIds: List<TransportId> = listOf(wifiDirect.id, nearby.id)
+    private val realTransportIds: List<TransportId> = listOf(wifiDirect.id)
 
     init {
         _availableTransports.value = realTransportIds
@@ -187,8 +170,6 @@ class BeamContainer(private val context: Context) {
             autoAcceptHint = snapshot.autoAcceptKnownDevices,
         )
     }
-
-    fun transportFor(id: TransportId): Transport? = registry[id]
 
     private companion object {
         const val TAG = "BeamContainer"

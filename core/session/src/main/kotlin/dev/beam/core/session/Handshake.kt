@@ -10,7 +10,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * The beam, as a pure state machine.
  *
- * Both roles run the same reducer. Nothing here knows about NFC, Nearby, Android or coroutines,
+ * Both roles run the same reducer. Nothing here knows about NFC, Wi-Fi Direct, Android or coroutines,
  * which is the point: the flow can be tested exhaustively on the JVM in milliseconds, and the
  * developer simulation tools drive this exact machine with synthetic events.
  *

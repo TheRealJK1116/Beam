@@ -25,7 +25,7 @@ class BeamHceServiceTest {
 
     private val token = SessionToken.mint(
         device = DeviceInfo("receiver-id", "Pixel 9"),
-        transports = listOf(TransportId.NEARBY),
+        transports = listOf(TransportId.WIFI_DIRECT),
     )
 
     @Before
@@ -113,7 +113,7 @@ class BeamHceServiceTest {
     fun `each tap mints a fresh single-use session`() {
         val tokens = mutableListOf<SessionToken>()
         BeamNfc.sessionPublisher = SessionPublisher {
-            SessionToken.mint(DeviceInfo("r", "R"), listOf(TransportId.NEARBY)).also(tokens::add)
+            SessionToken.mint(DeviceInfo("r", "R"), listOf(TransportId.WIFI_DIRECT)).also(tokens::add)
         }
 
         repeat(3) {

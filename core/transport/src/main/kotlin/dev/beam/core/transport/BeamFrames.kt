@@ -11,7 +11,7 @@ import java.io.OutputStream
  *
  * The sequence is the same whichever backend carries it — prove the tap, declare the payload,
  * wait for the human, stream the bytes — so it lives here rather than inside one transport.
- * Nearby Connections supplies its own message boundaries and uses only the type constants;
+ * The fake backend supplies its own message boundaries and uses only the type constants;
  * Wi-Fi Direct has a raw socket and uses the framing too.
  *
  * ```
@@ -88,7 +88,7 @@ object BeamFrames {
     /**
      * The same frame for a transport that already has message boundaries.
      *
-     * Nearby Connections delivers each BYTES payload as a discrete message, so it needs only
+     * The fake backend delivers each BYTES payload as a discrete message, so it needs only
      * the type byte and the body - the length prefix that [write] adds exists purely because
      * a socket has no boundaries of its own.
      */

@@ -43,7 +43,7 @@ interface TransferDao {
 internal class Converters {
     @TypeConverter
     fun toTransport(value: String): TransportId =
-        runCatching { TransportId.valueOf(value) }.getOrDefault(TransportId.NEARBY)
+        runCatching { TransportId.valueOf(value) }.getOrDefault(TransportId.WIFI_DIRECT)
 
     @TypeConverter
     fun fromTransport(id: TransportId): String = id.name

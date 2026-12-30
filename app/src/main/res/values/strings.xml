@@ -15,7 +15,7 @@
     <string name="send_nothing_subtitle">Beam could not read what was shared. Try sharing it again.</string>
     <string name="send_nfc_off_title">Turn on NFC to beam</string>
     <string name="send_permissions_title">Beam needs a few permissions</string>
-    <string name="send_permissions_subtitle">Nearby devices and Bluetooth, so the two phones can find each other. Nothing leaves your device.</string>
+    <string name="send_permissions_subtitle">Nearby Wi-Fi, so the two phones can find each other directly. Nothing leaves your device.</string>
     <string name="send_location_off_title">Turn on Location</string>
     <string name="send_location_off_subtitle">On Android 12, finding a nearby phone requires Location to be switched on. Beam never records where you are.</string>
 
@@ -58,9 +58,9 @@
 
     <!-- Permissions -->
     <string name="perm_title">Beam needs a couple of permissions</string>
-    <string name="perm_body">Nearby devices, so two phones can find each other, and local network, so the files can cross directly between them. Beam has no internet access and no account — nothing leaves the two phones.</string>
+    <string name="perm_body">Nearby Wi-Fi, so two phones can find each other, and local network, so the files can cross directly between them. Beam has no internet access and no account — nothing leaves the two phones.</string>
     <string name="perm_precise_body">Choose Precise rather than Approximate. Beam does not use your location — the radio scan that finds the other phone is filed under the same permission, and the approximate option switches that scan off.</string>
-    <string name="perm_denied_body">Beam cannot send or receive without the nearby devices and local network permissions. You can turn them on in Settings.</string>
+    <string name="perm_denied_body">Beam cannot send or receive without the nearby Wi-Fi devices and local network permissions. You can turn them on in Settings.</string>
     <string name="perm_location_title">Turn on Location</string>
     <string name="perm_location_body">On Android 12, finding a nearby phone requires Location to be switched on. Beam never records or shares where you are.</string>
     <string name="radio_title">Something is switched off</string>
@@ -70,8 +70,6 @@
     <string name="radio_wifi_action">Turn on Wi-Fi</string>
     <string name="radio_location_body">Location is off. Beam does not use your location, but some phones quietly refuse to find the other device without it.</string>
     <string name="radio_location_action">Location settings</string>
-    <string name="radio_bluetooth_body">Bluetooth is off. Beam only falls back to it when the direct Wi-Fi link cannot be made, so this is the least urgent of these.</string>
-    <string name="radio_bluetooth_action">Bluetooth settings</string>
     <string name="radio_no_nfc_title">This phone has no NFC</string>
     <string name="radio_no_nfc_body">Beam works by two phones touching, so it cannot send or receive on this device. Nothing in Settings will change that.</string>
     <string name="declined_tap_title">A phone tapped yours and Beam had to say no</string>

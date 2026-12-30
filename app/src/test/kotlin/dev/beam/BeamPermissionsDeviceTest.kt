@@ -65,10 +65,10 @@ class BeamPermissionsDeviceTest {
     @Test
     fun `withholding one of them is enough to stop it`() {
         grant(*BeamPermissions.requiredForTransfer(context).toTypedArray())
-        deny(Manifest.permission.BLUETOOTH_CONNECT)
+        deny(Manifest.permission.NEARBY_WIFI_DEVICES)
 
         assertThat(BeamPermissions.missingForTransfer(context))
-            .containsExactly(Manifest.permission.BLUETOOTH_CONNECT)
+            .containsExactly(Manifest.permission.NEARBY_WIFI_DEVICES)
         assertThat(BeamPermissions.canTransfer(context)).isFalse()
     }
 

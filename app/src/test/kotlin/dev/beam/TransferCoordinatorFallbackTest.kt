@@ -33,8 +33,8 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * A transport can claim to be available and still fail the moment it runs — a Wi-Fi Direct
- * group that will not form, a Nearby call Play Services refuses. Both happened on real
- * hardware, so the coordinator has to survive it.
+ * group that will not form. That happened on real hardware, so the coordinator has to survive
+ * it.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TransferCoordinatorFallbackTest {
@@ -150,7 +150,7 @@ class TransferCoordinatorFallbackTest {
     @Test
     fun `every transport failing is reported rather than retried forever`() = runTest {
         val first = BrokenTransport(TransportId.WIFI_DIRECT)
-        val second = BrokenTransport(TransportId.NEARBY)
+        val second = BrokenTransport(TransportId.FAKE)
         val coordinator = TransferCoordinator(
             registry = TransportRegistry(listOf(first, second)),
             source = MemoryPayloadSource(),
@@ -159,7 +159,7 @@ class TransferCoordinatorFallbackTest {
             scope = this,
         )
 
-        coordinator.beginSend(token(TransportId.WIFI_DIRECT, TransportId.NEARBY), BeamPayload.Text("x"))
+        coordinator.beginSend(token(TransportId.WIFI_DIRECT, TransportId.FAKE), BeamPayload.Text("x"))
         advanceUntilIdle()
 
         assertThat(first.sendAttempts).isEqualTo(1)
@@ -170,7 +170,7 @@ class TransferCoordinatorFallbackTest {
     @Test
     fun `a token sharing no transport with us fails immediately`() = runTest {
         val coordinator = TransferCoordinator(
-            registry = TransportRegistry(listOf(BrokenTransport(TransportId.NEARBY))),
+            registry = TransportRegistry(listOf(BrokenTransport(TransportId.FAKE))),
             source = MemoryPayloadSource(),
             sink = MemoryPayloadSink(),
             dao = { RecordingDao() },

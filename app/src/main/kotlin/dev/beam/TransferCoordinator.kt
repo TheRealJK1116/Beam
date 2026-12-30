@@ -136,7 +136,7 @@ class TransferCoordinator(
      * Sender: try each shared transport in turn.
      *
      * A transport that reports itself available can still fail when it actually runs — a
-     * Wi-Fi Direct group that will not form, a Nearby call Play Services refuses. Falling back
+     * Wi-Fi Direct group that will not form, a socket that will not connect. Falling back
      * only makes sense before the peer has committed to anything, so a failure after the
      * manifest has been offered is final: by then the user has seen a prompt and bytes may
      * have moved, and silently starting over on another radio would be worse than failing.
@@ -192,8 +192,8 @@ class TransferCoordinator(
      * Receiver: listen on every shared transport at once.
      *
      * Trying them one at a time would need both phones to agree on which one they are on, and
-     * nothing coordinates that — the sender could be dialling Wi-Fi Direct while the receiver
-     * has already given up and moved to Nearby. Listening on all of them removes the question:
+     * nothing coordinates that — the sender could be dialling one backend while the receiver
+     * has already given up and moved to another. Listening on all of them removes the question:
      * whichever the sender reaches first wins, and the rest are cancelled.
      */
     private fun startReceiving(
@@ -276,7 +276,7 @@ class TransferCoordinator(
         registry.available().filter { it.id in token.transports }
 
     private fun noSharedTransport(token: SessionToken) = TransferError.TransportUnavailable(
-        token.transports.firstOrNull() ?: TransportId.NEARBY,
+        token.transports.firstOrNull() ?: TransportId.WIFI_DIRECT,
         "No shared way to transfer with that device",
     )
 

@@ -1,6 +1,5 @@
 package dev.beam
 
-import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.net.wifi.WifiManager
@@ -24,7 +23,7 @@ import androidx.core.content.ContextCompat
 object BeamRadios {
 
     /** A switch that is off, paired with somewhere the user can go and turn it on. */
-    enum class Radio { NFC, WIFI, BLUETOOTH, LOCATION }
+    enum class Radio { NFC, WIFI, LOCATION }
 
     /**
      * Whether this phone has NFC hardware at all.
@@ -41,18 +40,6 @@ object BeamRadios {
         ContextCompat.getSystemService(context, WifiManager::class.java)?.isWifiEnabled == true
 
     /**
-     * Null when it cannot be known.
-     *
-     * Reading the adapter needs BLUETOOTH_CONNECT from Android 12, and this is called from the
-     * screen whose whole job is that the permission may be missing. Throwing there, or
-     * reporting "off" because we were not allowed to look, would both be worse than silence.
-     */
-    fun isBluetoothOn(context: Context): Boolean? = runCatching {
-        ContextCompat.getSystemService(context, BluetoothManager::class.java)
-            ?.adapter?.isEnabled
-    }.getOrNull()
-
-    /**
      * Everything that is off and worth mentioning, in the order it bites.
      *
      * Location is included on every version, not just where the permission model demands it:
@@ -64,9 +51,6 @@ object BeamRadios {
         if (hasNfc(context) && !isNfcOn(context)) add(Radio.NFC)
         if (!isWifiOn(context)) add(Radio.WIFI)
         if (!BeamPermissions.isLocationServiceOn(context)) add(Radio.LOCATION)
-        // Only the Nearby fallback needs Bluetooth; Wi-Fi Direct does not touch it. Last in
-        // the list, and worded as the fallback it is.
-        if (isBluetoothOn(context) == false) add(Radio.BLUETOOTH)
     }
 
     /** Where to send someone to turn [radio] back on. */
@@ -75,7 +59,6 @@ object BeamRadios {
         // The inline panel rather than the settings app: an app has not been allowed to switch
         // Wi-Fi on by itself since Android 10, and this at least keeps the user in place.
         Radio.WIFI -> Intent(Settings.Panel.ACTION_WIFI)
-        Radio.BLUETOOTH -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
         Radio.LOCATION -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
     }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }

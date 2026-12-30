@@ -12,7 +12,7 @@ class SessionTokenCodecTest {
         version = SessionToken.PROTOCOL_VERSION,
         nonce = ByteArray(16) { it.toByte() },
         secret = ByteArray(32) { (it * 7).toByte() },
-        transports = listOf(TransportId.NEARBY, TransportId.WIFI_DIRECT),
+        transports = listOf(TransportId.FAKE, TransportId.WIFI_DIRECT),
         device = DeviceInfo(stableId = "abc123", displayName = "Pixel 9"),
         autoAcceptHint = true,
     )
@@ -72,7 +72,7 @@ class SessionTokenCodecTest {
 
     @Test
     fun `rejects a token offering no transports`() {
-        val bytes = SessionTokenCodec.encode(token.copy(transports = listOf(TransportId.NEARBY)))
+        val bytes = SessionTokenCodec.encode(token.copy(transports = listOf(TransportId.WIFI_DIRECT)))
         bytes[52] = 0
         assertThat(decodeError(bytes)).isInstanceOf(TransferError.MalformedToken::class.java)
     }
@@ -80,7 +80,7 @@ class SessionTokenCodecTest {
     @Test
     fun `drops unknown transport ids but keeps the known ones`() {
         val bytes = SessionTokenCodec.encode(token)
-        bytes[53] = 77 // NEARBY -> unknown backend from a newer peer
+        bytes[53] = 77 // an id from a newer peer this build has never heard of
         val decoded = SessionTokenCodec.decode(bytes).getOrThrow()
         assertThat(decoded.transports).containsExactly(TransportId.WIFI_DIRECT)
     }
@@ -105,18 +105,9 @@ class SessionTokenCodecTest {
     }
 
     @Test
-    fun `negotiate prefers our own transport ordering`() {
-        assertThat(token.negotiate(listOf(TransportId.WIFI_DIRECT, TransportId.NEARBY)))
-            .isEqualTo(TransportId.WIFI_DIRECT)
-        assertThat(token.negotiate(listOf(TransportId.NEARBY, TransportId.WIFI_DIRECT)))
-            .isEqualTo(TransportId.NEARBY)
-        assertThat(token.negotiate(listOf(TransportId.FAKE))).isNull()
-    }
-
-    @Test
     fun `minted tokens are unique per tap`() {
-        val a = SessionToken.mint(DeviceInfo("id", "Phone"), listOf(TransportId.NEARBY))
-        val b = SessionToken.mint(DeviceInfo("id", "Phone"), listOf(TransportId.NEARBY))
+        val a = SessionToken.mint(DeviceInfo("id", "Phone"), listOf(TransportId.WIFI_DIRECT))
+        val b = SessionToken.mint(DeviceInfo("id", "Phone"), listOf(TransportId.WIFI_DIRECT))
         assertThat(a.nonce).isNotEqualTo(b.nonce)
         assertThat(a.secret).isNotEqualTo(b.secret)
     }

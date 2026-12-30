@@ -1,6 +1,5 @@
 package dev.beam
 
-import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.Intent
 import android.location.LocationManager
@@ -30,7 +29,6 @@ class BeamRadiosTest {
         val expected = mapOf(
             BeamRadios.Radio.NFC to Settings.ACTION_NFC_SETTINGS,
             BeamRadios.Radio.WIFI to Settings.Panel.ACTION_WIFI,
-            BeamRadios.Radio.BLUETOOTH to Settings.ACTION_BLUETOOTH_SETTINGS,
             BeamRadios.Radio.LOCATION to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
         )
 
@@ -48,16 +46,6 @@ class BeamRadiosTest {
         BeamRadios.Radio.entries.forEach { radio ->
             val flags = BeamRadios.settingsIntent(radio).flags
             assertThat(flags and Intent.FLAG_ACTIVITY_NEW_TASK).isNotEqualTo(0)
-        }
-    }
-
-    @Test
-    fun `bluetooth is mentioned last, because only the fallback needs it`() {
-        // Wi-Fi Direct never touches Bluetooth, so leading with it would send people to fix
-        // the one thing that was not going to stop their beam.
-        val order = BeamRadios.off(context)
-        if (BeamRadios.Radio.BLUETOOTH in order) {
-            assertThat(order.last()).isEqualTo(BeamRadios.Radio.BLUETOOTH)
         }
     }
 
@@ -84,10 +72,6 @@ class BeamRadiosTest {
 
     private fun setLocation(on: Boolean) {
         shadowOf(context.getSystemService(LocationManager::class.java)).setLocationEnabled(on)
-    }
-
-    private fun setBluetooth(on: Boolean) {
-        shadowOf(BluetoothAdapter.getDefaultAdapter()).setEnabled(on)
     }
 
     @Test
@@ -121,24 +105,9 @@ class BeamRadiosTest {
     }
 
     @Test
-    fun `bluetooth off is reported`() {
-        setBluetooth(false)
-        assertThat(BeamRadios.isBluetoothOn(context)).isFalse()
-        assertThat(BeamRadios.off(context)).contains(BeamRadios.Radio.BLUETOOTH)
-    }
-
-    @Test
-    fun `bluetooth on is not reported`() {
-        setBluetooth(true)
-        assertThat(BeamRadios.isBluetoothOn(context)).isTrue()
-        assertThat(BeamRadios.off(context)).doesNotContain(BeamRadios.Radio.BLUETOOTH)
-    }
-
-    @Test
     fun `a phone with everything on is told nothing`() {
         setWifi(true)
         setLocation(true)
-        setBluetooth(true)
         // NFC is left out of this: Robolectric's device has no NFC hardware, which the
         // no-hardware message covers rather than this list.
         assertThat(BeamRadios.off(context)).isEmpty()
@@ -148,7 +117,6 @@ class BeamRadiosTest {
     fun `switches are reported independently`() {
         setWifi(false)
         setLocation(true)
-        setBluetooth(true)
 
         val off = BeamRadios.off(context)
         assertThat(off).containsExactly(BeamRadios.Radio.WIFI)

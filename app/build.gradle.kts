@@ -27,8 +27,8 @@ android {
         applicationId = "dev.beam"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -96,7 +96,6 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:session"))
     implementation(project(":core:transport"))
-    implementation(project(":transport:nearby"))
     implementation(project(":transport:wifidirect"))
     implementation(project(":feature:nfc"))
     implementation(project(":data:history"))

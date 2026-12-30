@@ -7,7 +7,7 @@ import org.junit.Test
 
 class SessionAuthTest {
 
-    private fun token() = SessionToken.mint(DeviceInfo("id", "Phone"), listOf(TransportId.NEARBY))
+    private fun token() = SessionToken.mint(DeviceInfo("id", "Phone"), listOf(TransportId.WIFI_DIRECT))
 
     @Test
     fun `a sender that tapped can prove it`() {
