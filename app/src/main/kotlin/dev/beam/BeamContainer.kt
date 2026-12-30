@@ -58,12 +58,16 @@ class BeamContainer(private val context: Context) {
     private val _availableTransports = MutableStateFlow<List<TransportId>>(emptyList())
     val availableTransports: StateFlow<List<TransportId>> get() = _availableTransports
 
-    private val nearby = NearbyTransport(
-        context = context,
-        localDevice = { localDevice() },
-    )
+    private val nearby = SwitchableTransport(
+        NearbyTransport(
+            context = context,
+            localDevice = { localDevice() },
+        ),
+    ) { _settingsSnapshot.value.nearbyEnabled }
 
-    private val wifiDirect = WifiDirectTransport(context) { localDevice() }
+    private val wifiDirect = SwitchableTransport(
+        WifiDirectTransport(context) { localDevice() },
+    ) { _settingsSnapshot.value.wifiDirectEnabled }
 
     /**
      * Preference order, and Wi-Fi Direct now leads it.
@@ -178,8 +182,13 @@ class BeamContainer(private val context: Context) {
             return null
         }
 
-        // Nothing probed yet means a cold process, not an absence of transports.
-        val transports = _availableTransports.value.ifEmpty { realTransportIds }
+        // Only what is switched on and usable. Falling back to the full list here would
+        // advertise a radio the user has turned off, so with nothing usable we decline.
+        val transports = _availableTransports.value
+        if (transports.isEmpty()) {
+            android.util.Log.w(TAG, "Tap declined: no radio is switched on and usable")
+            return null
+        }
 
         return SessionToken.mint(
             device = localDevice(),

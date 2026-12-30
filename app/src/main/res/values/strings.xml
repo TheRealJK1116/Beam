@@ -100,4 +100,31 @@
     <string name="notif_setup_title">Beam needs setting up</string>
     <string name="notif_setup_text">Someone tried to beam to this phone. Open Beam to grant the permissions it needs.</string>
 
+
+    <!-- Settings -->
+    <string name="setting_radios">Radios</string>
+    <string name="setting_wifi_direct">Wi-Fi Direct</string>
+    <string name="setting_wifi_direct_sub">The preferred link. Files cross directly between the two phones, with no pairing prompt.</string>
+    <string name="setting_nearby">Nearby Connections</string>
+    <string name="setting_nearby_sub">Fallback for phones where Wi-Fi Direct cannot run. Needs Google Play Services and can show a Bluetooth pairing prompt.</string>
+    <string name="setting_keep_one_radio">Keep at least one radio on. Beam needs one to move files.</string>
+    <string name="setting_receiving_section">Receiving</string>
+    <string name="setting_device">Device</string>
+    <string name="setting_permissions">Permissions</string>
+    <string name="setting_permissions_ok">All granted</string>
+    <string name="setting_permissions_missing">Some are missing</string>
+    <string name="setting_battery">Battery</string>
+    <string name="setting_battery_ok">Unrestricted. Other phones can reach Beam with the screen off.</string>
+    <string name="setting_battery_restricted">Optimised. Other phones may not reach Beam while it is closed.</string>
+    <string name="setting_notifications">Notifications</string>
+    <string name="setting_notifications_sub">Progress and incoming beams</string>
+    <string name="setting_clear_confirm_title">Clear history?</string>
+    <string name="setting_clear_confirm_body">This removes the list of beams. Files already saved stay where they are.</string>
+    <string name="action_clear">Clear</string>
+    <string name="section_about">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_tagline">Touch two phones together and the thing on one of them lands on the other.</string>
+    <string name="about_privacy">No account, no cloud, no analytics. Files move directly between the two phones and nothing is sent to a server.</string>
+    <string name="about_licence">Licence: Apache 2.0</string>
+    <string name="about_source">Source code</string>
 </resources>

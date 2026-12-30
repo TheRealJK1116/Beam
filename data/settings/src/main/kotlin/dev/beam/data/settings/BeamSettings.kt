@@ -21,6 +21,10 @@ data class SettingsState(
     val receivingEnabled: Boolean = true,
     val autoAcceptKnownDevices: Boolean = false,
     val deviceName: String = Build.MODEL ?: "Android phone",
+    /** Wi-Fi Direct is the preferred radio; switching it off leaves Nearby as the only one. */
+    val wifiDirectEnabled: Boolean = true,
+    /** Nearby Connections is the fallback radio. It needs Play Services and can prompt for Bluetooth. */
+    val nearbyEnabled: Boolean = true,
     /** Debug builds only; the Dev screen routes beams through FakeTransport when true. */
     val simulationEnabled: Boolean = false,
 )
@@ -36,6 +40,8 @@ class BeamSettings(context: Context) {
             receivingEnabled = prefs[Keys.receiving] ?: true,
             autoAcceptKnownDevices = prefs[Keys.autoAccept] ?: false,
             deviceName = prefs[Keys.deviceName]?.takeIf { it.isNotBlank() } ?: (Build.MODEL ?: "Android phone"),
+            wifiDirectEnabled = prefs[Keys.wifiDirect] ?: true,
+            nearbyEnabled = prefs[Keys.nearby] ?: true,
             simulationEnabled = prefs[Keys.simulation] ?: false,
         )
     }
@@ -45,6 +51,25 @@ class BeamSettings(context: Context) {
     suspend fun setAutoAcceptKnownDevices(enabled: Boolean) = edit { it[Keys.autoAccept] = enabled }
 
     suspend fun setSimulationEnabled(enabled: Boolean) = edit { it[Keys.simulation] = enabled }
+
+    /*
+     * The two radio switches refuse to turn off the last radio on. Checked inside the same
+     * edit as the write, so two switches flipped at once cannot both see the other as on and
+     * leave Beam with nothing.
+     */
+    suspend fun setWifiDirectEnabled(enabled: Boolean) {
+        store.edit { prefs ->
+            if (!enabled && prefs[Keys.nearby] == false) return@edit
+            prefs[Keys.wifiDirect] = enabled
+        }
+    }
+
+    suspend fun setNearbyEnabled(enabled: Boolean) {
+        store.edit { prefs ->
+            if (!enabled && prefs[Keys.wifiDirect] == false) return@edit
+            prefs[Keys.nearby] = enabled
+        }
+    }
 
     suspend fun setDeviceName(name: String) = edit {
         // The name travels in a size-capped NFC token; keep it short at the source.
@@ -60,5 +85,7 @@ class BeamSettings(context: Context) {
         val autoAccept = booleanPreferencesKey("auto_accept_known")
         val deviceName = stringPreferencesKey("device_name")
         val simulation = booleanPreferencesKey("simulation_enabled")
+        val wifiDirect = booleanPreferencesKey("wifi_direct_enabled")
+        val nearby = booleanPreferencesKey("nearby_enabled")
     }
 }
