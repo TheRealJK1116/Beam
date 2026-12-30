@@ -160,4 +160,13 @@
     <string name="table_auto_accept">Auto-accept</string>
     <string name="setting_screen_off_receiving_qr_sub">Not used in QR-only mode, which does not accept taps</string>
     <string name="send_busy">Another beam is already in progress. Try again when it has finished.</string>
+    <string name="send_again">Send again</string>
+    <string name="received_copy">Copy</string>
+    <string name="received_copied">Copied to the clipboard</string>
+    <string name="received_copy_failed">Nothing to copy</string>
+    <string name="filter_all">All</string>
+    <string name="filter_sent">Sent</string>
+    <string name="filter_received">Received</string>
+    <string name="filter_failed">Failed</string>
+    <string name="history_filter_empty">Nothing matches this filter.</string>
 </resources>

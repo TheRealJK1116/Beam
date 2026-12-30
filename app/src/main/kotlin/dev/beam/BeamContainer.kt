@@ -41,6 +41,12 @@ class BeamContainer(private val context: Context) {
      * DataStore or query Play Services. Both are mirrored here and kept warm instead.
      */
     private val _settingsSnapshot = MutableStateFlow(SettingsState())
+
+    /**
+     * What this session last tried to send, kept in memory only, so "Send again" can offer it.
+     * It is not saved: a file the user shared may stop being readable once the app restarts.
+     */
+    val lastSent = MutableStateFlow<dev.beam.core.model.BeamPayload?>(null)
     val settingsSnapshot: StateFlow<SettingsState> get() = _settingsSnapshot
 
     /**

@@ -2,6 +2,8 @@
 
 Touch two phones together and the thing on one of them lands on the other.
 
+Version 1.0.0-rc7 (versionCode 6).
+
 Samsung S Beam and Android Beam are gone — NDEF push was deprecated in Android 10 and removed
 in 14 — so Beam rebuilds that interaction out of the primitives that still exist: **NFC Host
 Card Emulation** for the tap, **Wi-Fi Direct** for the bytes. No internet, no account, no cloud,
@@ -9,6 +11,9 @@ no analytics, and no Bluetooth pairing.
 
 Nearby Connections is kept as a fallback for phones where Wi-Fi Direct cannot run. That path
 needs Google Play Services and can show a Bluetooth pairing prompt, which Wi-Fi Direct never does.
+
+Phones without NFC, or with NFC switched off, use the QR fallback: the receiver shows a code and
+the sender scans it. The code carries the same session as a tap.
 
 ## How a beam works
 
@@ -44,7 +49,7 @@ connect, and a proof captured off the air cannot be replayed into another connec
 | `:core:model` | Payloads, transfer events, errors, the payload manifest. Pure Kotlin. |
 | `:core:session` | Token codec, proof-of-tap, handshake state machine. Pure Kotlin — this is the protocol spec, and its tests are the contract. |
 | `:core:transport` | The `Transport` interface, the frame protocol and the registry. |
-| `:transport:nearby` | Nearby Connections fallback. **The only module allowed to name Nearby types.** |
+| `:transport:nearby` | Nearby Connections fallback. **The only module allowed to use Google Play Services.** |
 | `:transport:wifidirect` | The preferred radio. Creates the group from the tap and moves the bytes. |
 | `:transport:fake` | In-process loopback with latency, throughput and failure injection. Debug and tests only. |
 | `:feature:nfc` | HCE service, APDU dialect, reader-mode controller. |
@@ -55,8 +60,50 @@ connect, and a proof captured off the air cannot be replayed into another connec
 
 `:app` and `:feature:nfc` never see a Nearby type. Two things enforce it: no other module
 declares the dependency, and `./gradlew checkTransportBoundary` (wired into `check`) fails the
-build on the import. Adding or removing a radio means implementing the `Transport` interface and
+build on any `com.google.android.gms` reference outside `:transport:nearby`. Adding or removing a radio means implementing the `Transport` interface and
 changing the list in `BeamContainer`.
+
+## Settings
+
+Settings → **Connections** holds the radios and the QR options:
+
+- **Wi-Fi Direct** and **Nearby** can each be switched off. The last radio on cannot be switched
+  off, so a beam always has somewhere to go.
+- **QR-only mode** turns on by itself when the phone has no NFC. It can also be switched on by
+  hand, for phones where NFC is present but unused. In QR-only mode, taps are refused and the
+  send screen offers the scanner.
+- **Show code on home** and the **code shortcut** make the receiver's code easy to reach.
+- The camera status shows whether scanning can work.
+
+Settings → **Receiving** holds:
+
+- **Receiving** on or off. Off refuses every tap and every code.
+- **Receive with the screen off.** On by default. When it is off, a tap is refused while the
+  screen is off or the phone is locked. The setting covers locked phones too, because the NFC
+  service must answer on a locked phone for the setting to decide.
+- **Trusted devices**: a table of the devices you have beamed with, each with an auto-accept
+  switch. Auto-accept is off for every device until you turn it on. A trusted device is accepted
+  without a prompt only if it has also completed a beam before. Clearing history clears trust.
+
+Settings → **Device** holds the name, permission and battery status, and notifications.
+Settings also exports history as CSV and clears it, and **About** shows the version and licence.
+
+## QR fallback
+
+- The receiver's code is the same session token that a tap would send, written as text with a
+  `beam:` prefix. The sender scans it from **Send → Scan a code**.
+- The code screen refreshes itself every 25 seconds, inside the 30-second receive window. If a
+  transfer is in progress at that moment, the refresh waits until it has finished.
+- Scanning needs the camera. Nothing else is needed, and no network is used.
+
+## Using the app
+
+- **Send again** on the home screen re-offers the last thing you sent, from memory. It is not
+  kept after the app restarts, and a file that is no longer readable will fail to send.
+- A tap while a beam is already in progress shows a message instead of being ignored.
+- Received notes and links can be copied from the history row, and the received screen can show
+  the code.
+- The history list can be filtered to sent, received, or failed beams.
 
 ## Building
 
@@ -82,7 +129,9 @@ simulator (verified: no `FakeTransport` in the release dex).
 
 ## Status
 
-Working on hardware, between a Nothing A069 and a Pixel 6, both Android 17.
+Working on hardware, between a Nothing A069 and a Pixel 6, both Android 17. The results below
+were measured on earlier builds. The QR fallback, the trusted-devices table, the screen-off and
+locked-phone setting, and the rc7 features have not been tested on hardware yet.
 
 Verified end to end:
 
@@ -142,8 +191,11 @@ stops advertising and reports that nobody came.
 
 ### Known gaps
 
-- Locked-phone receive (`requireDeviceUnlock="false"`, new in 1.0.0) has not been verified on
-  hardware. The accept prompt still needs an answer before anything is written.
+- Locked-phone receive has not been verified on hardware. The service answers on a locked phone
+  (`requireDeviceUnlock="false"`), and the screen-off setting decides whether a tap is accepted.
+  The accept prompt still needs an answer before anything is written.
+- The QR fallback and the rc7 features (send again, copy, history filter, the code refresh) have
+  not been tested on a device.
 - Received notes and links are saved as `.txt` files in `Downloads/Beam`, which the history
   opens. A web link opens in the browser only when tapped in history.
 - Group formation dominates the latency and has not been optimised.

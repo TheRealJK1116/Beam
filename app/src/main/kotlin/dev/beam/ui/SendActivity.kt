@@ -161,6 +161,12 @@ class SendActivity : ComponentActivity() {
     }
 
     private fun resolvePayload(source: android.content.Intent) {
+        if (source.getBooleanExtra(SEND_AGAIN_EXTRA, false)) {
+            // The payload from the last beam, straight from memory. Nothing is read again.
+            payload.value = container.lastSent.value
+            resolveError.value = container.lastSent.value == null
+            return
+        }
         lifecycleScope.launch {
             // A revoked SAF grant throws SecurityException from deep inside the folder walk.
             // Uncaught in a bare launch that takes the whole activity down, when the right
@@ -222,6 +228,9 @@ class SendActivity : ComponentActivity() {
             tapFailures.value = getString(R.string.send_busy)
             return
         }
+        // A tap is the one moment the user needs to feel that the phones have met.
+        window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+        container.lastSent.value = toSend
         // Guard the process first: a large beam outlives this screen.
         dev.beam.BeamTransferService.startSending(this)
         container.coordinator.beginSend(token, toSend)
@@ -456,3 +465,6 @@ private fun HandshakeState.subtitle(payload: BeamPayload?, nothingToSend: Boolea
         else -> payload?.label.orEmpty()
     }
 }
+
+/** Set on an intent that asks for the last payload again, instead of a new share. */
+const val SEND_AGAIN_EXTRA = "dev.beam.extra.SEND_AGAIN"

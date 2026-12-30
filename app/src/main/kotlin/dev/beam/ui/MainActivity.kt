@@ -1,5 +1,8 @@
 package dev.beam.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.material.icons.filled.ContentCopy
 import dev.beam.QrPolicy
 import dev.beam.CodeShortcut
 import dev.beam.BeamRadios
@@ -137,6 +140,7 @@ class MainActivity : ComponentActivity() {
                         ReceivedScreen(
                             container = container,
                             onBack = { navController.popBackStack() },
+                            onOpenCode = { this@MainActivity.startActivity(Intent(this@MainActivity, CodeActivity::class.java)) },
                         )
                     }
                     composable("settings") {
@@ -182,6 +186,8 @@ private fun HomeScreen(
     // and impossible to start a beam from the app you are looking at.
     var showChooser by remember { mutableStateOf(false) }
     var composingText by remember { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
+    val lastSent by container.lastSent.collectAsState()
 
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -252,10 +258,32 @@ private fun HomeScreen(
             // that beaming then needs.
             item { RadioBanner(qrOnly = qrOnly) }
 
+            lastSent?.let { last ->
+                item {
+                    SendAgainCard(last.label) {
+                        context.startActivity(
+                            Intent(context, SendActivity::class.java).putExtra(SEND_AGAIN_EXTRA, true)
+                        )
+                    }
+                }
+            }
+
             if (history.isEmpty()) {
                 item { EmptyHistory(Modifier.height(320.dp)) }
             } else {
-                items(history, key = { it.id }) { record ->
+                item { HistoryFilterChips(selected = filter, onSelect = { filter = it }) }
+                val shown = history.filteredBy(filter)
+                if (shown.isEmpty()) {
+                    item {
+                        Text(
+                            stringResource(R.string.history_filter_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                    }
+                }
+                items(shown, key = { it.id }) { record ->
                     HistoryRow(record, onOpen = { context.openReceived(record) })
                 }
             }
@@ -290,6 +318,11 @@ private fun HistoryRow(record: TransferRecord, onOpen: () -> Unit, onShare: (() 
     // Only a received file that still has somewhere to point can be opened; a sent file
     // belongs to whatever app it came from, and a failed one has nothing behind it.
     val openable = !record.outgoing && record.succeeded && !record.primaryUri.isNullOrBlank()
+    // A note or link is text, so it can go on the clipboard without another app.
+    val copyable = openable &&
+        (record.kind == PayloadManifest.Kind.TEXT.name || record.kind == PayloadManifest.Kind.URL.name)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     Card(
         modifier = if (openable) Modifier.clickable(onClick = onOpen) else Modifier,
@@ -312,10 +345,19 @@ private fun HistoryRow(record: TransferRecord, onOpen: () -> Unit, onShare: (() 
                 )
             },
             headlineContent = { Text(record.label) },
-            trailingContent = if (onShare != null && openable) {
+            trailingContent = if (openable && (copyable || onShare != null)) {
                 {
-                    IconButton(onClick = onShare) {
-                        Icon(Icons.Default.Share, stringResource(R.string.received_share))
+                    Row {
+                        if (copyable) {
+                            IconButton(onClick = { scope.launch { context.copyReceivedText(record) } }) {
+                                Icon(Icons.Default.ContentCopy, stringResource(R.string.received_copy))
+                            }
+                        }
+                        if (onShare != null) {
+                            IconButton(onClick = onShare) {
+                                Icon(Icons.Default.Share, stringResource(R.string.received_share))
+                            }
+                        }
                     }
                 }
             } else {
@@ -440,11 +482,14 @@ private fun Context.shareReceived(record: TransferRecord) {
 /** Everything this phone has received, newest first, with open and share on each. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReceivedScreen(container: BeamContainer, onBack: () -> Unit) {
+private fun ReceivedScreen(container: BeamContainer, onBack: () -> Unit, onOpenCode: () -> Unit) {
     val history by remember { container.database.transfers().recent() }
         .collectAsState(initial = emptyList())
     val received = remember(history) { history.filter { !it.outgoing } }
     val context = LocalContext.current
+    val settings by container.settingsSnapshot.collectAsState()
+    // The same rule as Home: the code is offered in QR-only mode, or when it is switched on.
+    val showCode = QrPolicy.qrOnly(settings.qrOnlyMode, BeamRadios.hasNfc(context)) || settings.showCodeButton
 
     Scaffold(
         topBar = {
@@ -453,6 +498,13 @@ private fun ReceivedScreen(container: BeamContainer, onBack: () -> Unit) {
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, stringResource(R.string.action_back))
+                    }
+                },
+                actions = {
+                    if (showCode) {
+                        IconButton(onClick = onOpenCode) {
+                            Icon(Icons.Default.QrCode, stringResource(R.string.code_open))
+                        }
                     }
                 },
             )
@@ -485,6 +537,59 @@ private fun ReceivedScreen(container: BeamContainer, onBack: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun SendAgainCard(label: String, onClick: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        ListItem(
+            colors = androidx.compose.material3.ListItemDefaults.colors(
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            ),
+            leadingContent = { Icon(Icons.Default.NearMe, contentDescription = null) },
+            headlineContent = { Text(stringResource(R.string.send_again)) },
+            supportingContent = { Text(label) },
+        )
+    }
+}
+
+@Composable
+private fun HistoryFilterChips(selected: HistoryFilter, onSelect: (HistoryFilter) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        HistoryFilter.entries.forEach { option ->
+            androidx.compose.material3.FilterChip(
+                selected = option == selected,
+                onClick = { onSelect(option) },
+                label = {
+                    Text(
+                        stringResource(
+                            when (option) {
+                                HistoryFilter.ALL -> R.string.filter_all
+                                HistoryFilter.SENT -> R.string.filter_sent
+                                HistoryFilter.RECEIVED -> R.string.filter_received
+                                HistoryFilter.FAILED -> R.string.filter_failed
+                            }
+                        )
+                    )
+                },
+            )
+        }
+    }
+}
+
+/** Puts a received note or link on the clipboard. The file is read off the main thread. */
+private suspend fun Context.copyReceivedText(record: TransferRecord) {
+    val uri = record.primaryUri?.takeIf { it.isNotBlank() }?.let(Uri::parse) ?: return
+    val text = withContext(Dispatchers.IO) {
+        runCatching { contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+    }
+    val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+    if (text.isNullOrBlank() || clipboard == null) {
+        Toast.makeText(this, getString(R.string.received_copy_failed), Toast.LENGTH_SHORT).show()
+        return
+    }
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Beam", text.trim()))
+    Toast.makeText(this, getString(R.string.received_copied), Toast.LENGTH_SHORT).show()
 }
 
 private fun Context.openReceived(record: TransferRecord) {
