@@ -178,8 +178,9 @@ class BeamContainer(private val context: Context) {
         }
 
         val screenOn = (context.getSystemService(android.os.PowerManager::class.java))?.isInteractive ?: true
-        if (tap && !TapPolicy.screenStateAllows(snapshot.screenOffReceiving, screenOn)) {
-            android.util.Log.i(TAG, "Tap declined: screen is off and screen-off receiving is switched off")
+        val locked = (context.getSystemService(android.app.KeyguardManager::class.java))?.isDeviceLocked ?: false
+        if (tap && !TapPolicy.screenStateAllows(snapshot.screenOffReceiving, screenOn, locked)) {
+            android.util.Log.i(TAG, "Tap declined: the screen is off or the phone is locked, and receiving then is switched off")
             return null
         }
 

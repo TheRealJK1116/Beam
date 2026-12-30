@@ -11,6 +11,7 @@ import dev.beam.core.session.HandshakeReducer
 import dev.beam.core.session.HandshakeState
 import dev.beam.core.session.HandshakeTimeouts
 import dev.beam.core.session.Role
+import dev.beam.core.session.belongsTo
 import dev.beam.core.session.SessionToken
 import dev.beam.core.transport.PayloadSink
 import dev.beam.core.transport.PayloadSource
@@ -24,6 +25,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import dev.beam.core.transport.Transport
 import android.util.Log
 import java.util.concurrent.atomic.AtomicReference
@@ -69,6 +71,9 @@ class TransferCoordinator(
     }
 
     private var job: Job? = null
+
+    /** Sender: the transport attempt in progress, so a stage that runs out of time can stop it. */
+    private var attemptJob: Job? = null
 
     private companion object {
         const val TAG = "BeamFlow"
@@ -162,6 +167,7 @@ class TransferCoordinator(
 
             val startedAt = System.currentTimeMillis()
             var used = candidates.first().id
+            val watchdog = launch { watchSenderStages() }
 
             for ((index, transport) in candidates.withIndex()) {
                 used = transport.id
@@ -169,12 +175,18 @@ class TransferCoordinator(
                 dispatch(HandshakeEvent.TapCompleted(token, transport.id))
 
                 var committed = false
-                events(transport).collect { event ->
-                    if (event is TransferEvent.ManifestOffered || event is TransferEvent.Started) {
-                        committed = true
+                // A separate job, so the watchdog can stop this attempt when a stage times out.
+                val attempt = launch {
+                    events(transport).collect { event ->
+                        if (event is TransferEvent.ManifestOffered || event is TransferEvent.Started) {
+                            committed = true
+                        }
+                        dispatch(event.toHandshakeEvent())
                     }
-                    dispatch(event.toHandshakeEvent())
                 }
+                attemptJob = attempt
+                attempt.join()
+                attemptJob = null
 
                 val failed = _state.value as? HandshakeState.Failed
                 val isLast = index == candidates.lastIndex
@@ -183,10 +195,34 @@ class TransferCoordinator(
                 Log.w(TAG, "${transport.id} failed before committing (${failed.error.message}); trying next")
             }
 
+            watchdog.cancel()
             if (!_state.value.isTerminal) {
                 dispatch(HandshakeEvent.Failed(TransferError.Io("The transfer ended unexpectedly")))
             }
             record(Role.SENDER, token, used, startedAt)
+        }
+    }
+
+    /**
+     * Sender: feeds [HandshakeEvent.Timeout] in when a stage runs out of time.
+     *
+     * [HandshakeTimeouts] has always defined the deadlines, but nothing ever fed the event in,
+     * so a sender whose tap or discovery stalled waited for ever and held the foreground
+     * service. The timer restarts whenever the stage changes. Once it fires, the attempt is
+     * stopped, and an attempt that has not committed falls back to the next radio as usual.
+     *
+     * Acceptance is left to the receiver. Its own deadline answers "no", and a sender
+     * timing out at the same moment would race that answer.
+     */
+    private suspend fun watchSenderStages() {
+        _state.collectLatest { state ->
+            if (!state.belongsTo(Role.SENDER)) return@collectLatest
+            if (state is HandshakeState.AwaitingAcceptance) return@collectLatest
+            val limit = HandshakeTimeouts.forState(state) ?: return@collectLatest
+            delay(limit)
+            Log.w(TAG, "${state.javaClass.simpleName} ran out of time after $limit")
+            dispatch(HandshakeEvent.Timeout)
+            attemptJob?.cancel()
         }
     }
 

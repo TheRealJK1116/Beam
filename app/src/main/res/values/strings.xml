@@ -35,7 +35,7 @@
     <string name="setting_receiving">Receiving</string>
     <string name="setting_receiving_sub">Let other phones beam to this one by tapping it</string>
     <string name="setting_screen_off_receiving">Receive with the screen off</string>
-    <string name="setting_screen_off_receiving_sub">Accept a tap even when the screen is off. Turn off to require the screen to be on first</string>
+    <string name="setting_screen_off_receiving_sub">Accept a tap when the screen is off or the phone is locked. Turn off to require an unlocked, lit screen first</string>
     <string name="setting_device_name">Device name</string>
     <string name="setting_clear_history">Clear history</string>
     <string name="setting_developer">Developer tools</string>
@@ -159,4 +159,5 @@
     <string name="table_device">Device</string>
     <string name="table_auto_accept">Auto-accept</string>
     <string name="setting_screen_off_receiving_qr_sub">Not used in QR-only mode, which does not accept taps</string>
+    <string name="send_busy">Another beam is already in progress. Try again when it has finished.</string>
 </resources>

@@ -2,7 +2,9 @@
 <!--
   Beam's HCE registration.
 
-  requireDeviceUnlock="false": a receiver must be able to take a tap on a locked phone, because
+  requireDeviceUnlock="false": the service must answer on a locked phone so that the user's
+  "Receive with the screen off" setting decides, not the platform. BeamContainer refuses the
+  tap when the phone is locked or its screen is off and that setting is off. When it is on,
   ReceiveActivity is shown over the lock screen. Nothing is accepted without the user answering
   the prompt, and the tap only starts advertising for 30 seconds.
   requireDeviceScreenOn is left at its default - a beam needs a person.

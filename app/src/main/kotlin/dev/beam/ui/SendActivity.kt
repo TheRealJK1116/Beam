@@ -217,11 +217,14 @@ class SendActivity : ComponentActivity() {
     private fun beamTo(token: dev.beam.core.session.SessionToken) {
         tapFailures.value = null
         val toSend = payload.value ?: return
-        if (!container.coordinator.isBusy) {
-            // Guard the process first: a large beam outlives this screen.
-            dev.beam.BeamTransferService.startSending(this)
-            container.coordinator.beginSend(token, toSend)
+        if (container.coordinator.isBusy) {
+            // Taps used to be dropped without a word while a beam was already running.
+            tapFailures.value = getString(R.string.send_busy)
+            return
         }
+        // Guard the process first: a large beam outlives this screen.
+        dev.beam.BeamTransferService.startSending(this)
+        container.coordinator.beginSend(token, toSend)
     }
 
     private fun onCodeScanned(text: String) {
