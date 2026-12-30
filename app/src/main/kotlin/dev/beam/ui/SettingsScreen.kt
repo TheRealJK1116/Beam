@@ -116,6 +116,12 @@ internal fun SettingsScreen(container: BeamContainer, onBack: () -> Unit, onOpen
                 onChange = { scope.launch { container.settings.setReceivingEnabled(it) } },
             )
             SettingSwitch(
+                title = stringResource(R.string.setting_screen_off_receiving),
+                subtitle = stringResource(R.string.setting_screen_off_receiving_sub),
+                checked = settings.screenOffReceiving,
+                onChange = { scope.launch { container.settings.setScreenOffReceiving(it) } },
+            )
+            SettingSwitch(
                 title = stringResource(R.string.setting_auto_accept),
                 subtitle = stringResource(R.string.setting_auto_accept_sub),
                 checked = settings.autoAcceptKnownDevices,

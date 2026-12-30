@@ -20,6 +20,11 @@ import kotlinx.coroutines.flow.map
 data class SettingsState(
     val receivingEnabled: Boolean = true,
     val autoAcceptKnownDevices: Boolean = false,
+    /**
+     * Whether a tap is accepted while the screen is off. Off means the phone must be awake
+     * (screen on, possibly still locked) before another phone can beam to it.
+     */
+    val screenOffReceiving: Boolean = true,
     val deviceName: String = Build.MODEL ?: "Android phone",
     /** Wi-Fi Direct is the preferred radio; switching it off leaves Nearby as the only one. */
     val wifiDirectEnabled: Boolean = true,
@@ -39,6 +44,7 @@ class BeamSettings(context: Context) {
         SettingsState(
             receivingEnabled = prefs[Keys.receiving] ?: true,
             autoAcceptKnownDevices = prefs[Keys.autoAccept] ?: false,
+            screenOffReceiving = prefs[Keys.screenOffReceiving] ?: true,
             deviceName = prefs[Keys.deviceName]?.takeIf { it.isNotBlank() } ?: (Build.MODEL ?: "Android phone"),
             wifiDirectEnabled = prefs[Keys.wifiDirect] ?: true,
             nearbyEnabled = prefs[Keys.nearby] ?: true,
@@ -49,6 +55,8 @@ class BeamSettings(context: Context) {
     suspend fun setReceivingEnabled(enabled: Boolean) = edit { it[Keys.receiving] = enabled }
 
     suspend fun setAutoAcceptKnownDevices(enabled: Boolean) = edit { it[Keys.autoAccept] = enabled }
+
+    suspend fun setScreenOffReceiving(enabled: Boolean) = edit { it[Keys.screenOffReceiving] = enabled }
 
     suspend fun setSimulationEnabled(enabled: Boolean) = edit { it[Keys.simulation] = enabled }
 
@@ -85,6 +93,7 @@ class BeamSettings(context: Context) {
         val autoAccept = booleanPreferencesKey("auto_accept_known")
         val deviceName = stringPreferencesKey("device_name")
         val simulation = booleanPreferencesKey("simulation_enabled")
+        val screenOffReceiving = booleanPreferencesKey("screen_off_receiving")
         val wifiDirect = booleanPreferencesKey("wifi_direct_enabled")
         val nearby = booleanPreferencesKey("nearby_enabled")
     }

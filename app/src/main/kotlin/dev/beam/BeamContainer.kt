@@ -167,6 +167,12 @@ class BeamContainer(private val context: Context) {
             return null
         }
 
+        val screenOn = (context.getSystemService(android.os.PowerManager::class.java))?.isInteractive ?: true
+        if (!TapPolicy.screenStateAllows(snapshot.screenOffReceiving, screenOn)) {
+            android.util.Log.i(TAG, "Tap declined: screen is off and screen-off receiving is switched off")
+            return null
+        }
+
         // A service woken by a tap cannot show a permission dialog, so refusing here is the
         // only honest option. The tap must not be silently lost, which it was: the notification
         // below needs POST_NOTIFICATIONS, and the user who has granted nothing is exactly the
