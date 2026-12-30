@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
                             permissions = permissions,
                             onOpenSettings = { navController.navigate("settings") },
                             onOpenReceived = { navController.navigate("received") },
-                            onOpenCode = { context.startActivity(Intent(context, CodeActivity::class.java)) },
+                            onOpenCode = { this@MainActivity.startActivity(Intent(this@MainActivity, CodeActivity::class.java)) },
                         )
                     }
                     composable("received") {

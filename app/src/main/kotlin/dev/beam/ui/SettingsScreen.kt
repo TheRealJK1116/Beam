@@ -6,6 +6,8 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -393,8 +395,8 @@ internal fun DevicesScreen(container: BeamContainer, onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            androidx.compose.foundation.lazy.LazyColumn {
-                androidx.compose.foundation.lazy.items(peers, key = { it.stableId }) { peer ->
+            LazyColumn {
+                items(peers, key = { it.stableId }) { peer ->
                     val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
                         .format(java.util.Date(peer.lastCompletedAt))
                     SettingSwitch(
