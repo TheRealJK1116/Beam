@@ -4,10 +4,11 @@ Touch two phones together and the thing on one of them lands on the other.
 
 Samsung S Beam and Android Beam are gone — NDEF push was deprecated in Android 10 and removed
 in 14 — so Beam rebuilds that interaction out of the primitives that still exist: **NFC Host
-Card Emulation** for the tap, **Nearby Connections** for the bytes. No internet, no account, no
-cloud, no analytics.
+Card Emulation** for the tap, **Wi-Fi Direct** for the bytes. No internet, no account, no cloud,
+no analytics, and no Bluetooth pairing.
 
-This was the case until the recent Android drop that added this as a Quick Share feature, anyway. Little miffed about that, but at least my app doesn't need Google Play Services (or to be on Google's list of phones it works on)
+Nearby Connections is kept as a fallback for phones where Wi-Fi Direct cannot run. That path
+needs Google Play Services and can show a Bluetooth pairing prompt, which Wi-Fi Direct never does.
 
 ## How a beam works
 
@@ -42,9 +43,9 @@ connect, and a proof captured off the air cannot be replayed into another connec
 | --- | --- |
 | `:core:model` | Payloads, transfer events, errors, the payload manifest. Pure Kotlin. |
 | `:core:session` | Token codec, proof-of-tap, handshake state machine. Pure Kotlin — this is the protocol spec, and its tests are the contract. |
-| `:core:transport` | The `Transport` interface and the registry that negotiates one. |
-| `:transport:nearby` | Nearby Connections backend. **The only module allowed to name Nearby types.** |
-| `:transport:wifidirect` | The planned replacement. Compiles, reports itself unavailable. |
+| `:core:transport` | The `Transport` interface, the frame protocol and the registry. |
+| `:transport:nearby` | Nearby Connections fallback. **The only module allowed to name Nearby types.** |
+| `:transport:wifidirect` | The preferred radio. Creates the group from the tap and moves the bytes. |
 | `:transport:fake` | In-process loopback with latency, throughput and failure injection. Debug and tests only. |
 | `:feature:nfc` | HCE service, APDU dialect, reader-mode controller. |
 | `:data:history` | Room. `:data:settings` | DataStore. |
@@ -54,13 +55,13 @@ connect, and a proof captured off the air cannot be replayed into another connec
 
 `:app` and `:feature:nfc` never see a Nearby type. Two things enforce it: no other module
 declares the dependency, and `./gradlew checkTransportBoundary` (wired into `check`) fails the
-build on the import. Replacing Nearby with Wi-Fi Direct means implementing one interface and
-changing one list in `BeamContainer`.
+build on the import. Adding or removing a radio means implementing the `Transport` interface and
+changing the list in `BeamContainer`.
 
 ## Building
 
 ```bash
-./gradlew check          # 68 unit tests, lint, transport-boundary guard
+./gradlew check          # unit tests, lint, transport-boundary guard
 ./gradlew assembleDebug  # app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -136,10 +137,15 @@ shared transport in order, falling back only while nothing is committed — once
 been offered the user has seen a prompt and bytes may have moved, so a failure after that is
 final. The receiver meanwhile listens on *every* shared transport at once, because nothing
 coordinates which one the two phones would otherwise pick; whichever the sender reaches first
-wins and the rest are cancelled.
+wins and the rest are cancelled. If no sender claims the beam within 30 seconds, the receiver
+stops advertising and reports that nobody came.
 
 ### Known gaps
 
+- Locked-phone receive (`requireDeviceUnlock="false"`, new in 1.0.0) has not been verified on
+  hardware. The accept prompt still needs an answer before anything is written.
+- Received notes and links are saved as `.txt` files in `Downloads/Beam`, which the history
+  opens. A web link opens in the browser only when tapped in history.
 - Group formation dominates the latency and has not been optimised.
 - The Nearby backend's connection handling has no automated coverage; only the frame protocol,
   identity encoding and error mapping do.
