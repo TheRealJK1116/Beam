@@ -60,6 +60,9 @@ internal fun SettingsScreen(container: BeamContainer, onBack: () -> Unit, onOpen
     val context = LocalContext.current
     val settings by container.settingsSnapshot.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri -> if (uri != null) scope.launch { exportHistory(context, container, uri) } }
     var nameDraft by remember(settings.deviceName) { mutableStateOf(settings.deviceName) }
     var confirmClear by remember { mutableStateOf(false) }
 
@@ -175,6 +178,9 @@ internal fun SettingsScreen(container: BeamContainer, onBack: () -> Unit, onOpen
 
             Spacer(Modifier.height(12.dp))
 
+            TextButton(onClick = { exportLauncher.launch("beam-history.csv") }) {
+                Text(stringResource(R.string.setting_export_history))
+            }
             TextButton(onClick = { confirmClear = true }) {
                 Text(stringResource(R.string.setting_clear_history))
             }
@@ -317,3 +323,24 @@ private fun Context.launchSafely(intent: Intent) {
 private fun Context.appVersion(): String = runCatching {
     packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
 }.getOrDefault("")
+
+/** Writes history to the file the user chose. Runs off the main thread; reports the outcome. */
+private suspend fun exportHistory(
+    context: android.content.Context,
+    container: BeamContainer,
+    uri: android.net.Uri,
+) {
+    val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val records = container.database.transfers().all()
+            val out = context.contentResolver.openOutputStream(uri) ?: error("no output stream")
+            out.bufferedWriter().use { it.write(dev.beam.data.history.HistoryCsv.render(records)) }
+        }.onFailure { android.util.Log.w("BeamSettings", "History export failed", it) }
+            .isSuccess
+    }
+    android.widget.Toast.makeText(
+        context,
+        context.getString(if (ok) R.string.setting_export_done else R.string.setting_export_failed),
+        android.widget.Toast.LENGTH_SHORT,
+    ).show()
+}
