@@ -1,5 +1,6 @@
 package dev.beam.ui
 
+import dev.beam.QrPolicy
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -110,9 +111,11 @@ class SendActivity : ComponentActivity() {
                 val isReady by ready.collectAsStateWithLifecycle()
                 val isNfcOn by nfcOn.collectAsStateWithLifecycle()
                 val tapError by tapFailures.collectAsStateWithLifecycle()
+                val settings by container.settingsSnapshot.collectAsStateWithLifecycle()
 
                 SendScreen(
                     tapError = tapError,
+                    qrOnly = QrPolicy.qrOnly(settings.qrOnlyMode, reader.isNfcAvailable),
                     // A receive running in the background is not this screen's business.
                     state = state.takeIf { it.belongsTo(Role.SENDER) } ?: HandshakeState.Idle,
                     payload = current,
@@ -186,6 +189,8 @@ class SendActivity : ComponentActivity() {
         lifecycleScope.launch {
             // Hold off until Beam can actually complete a transfer.
             ready.first { it }
+            // QR-only: no tap is listened for, so the reader is never switched on.
+            if (QrPolicy.qrOnly(container.settingsSnapshot.value.qrOnlyMode, reader.isNfcAvailable)) return@launch
             reader.taps().collect { result ->
                 when (result) {
                     is TapResult.Success -> beamTo(result.token)
@@ -251,6 +256,7 @@ private fun SendScreen(
     onCancel: () -> Unit,
     onDone: () -> Unit,
     onScanCode: () -> Unit,
+    qrOnly: Boolean,
 ) {
     val haptics = LocalHapticFeedback.current
     var lastShape by remember { mutableStateOf(BeamShape.Idle) }
@@ -296,7 +302,7 @@ private fun SendScreen(
                 targetState = when {
                     needsPermissions && locationOff -> stringResource(R.string.send_location_off_title)
                     needsPermissions -> stringResource(R.string.send_permissions_title)
-                    else -> state.headline(nothingToSend, nfcEnabled)
+                    else -> state.headline(nothingToSend, nfcEnabled, qrOnly)
                 },
                 transitionSpec = {
                     (fadeIn(spring(stiffness = Spring.StiffnessMedium)))
@@ -320,7 +326,7 @@ private fun SendScreen(
                         else R.string.send_permissions_subtitle
                     )
                 } else {
-                    state.subtitle(payload, nothingToSend)
+                    state.subtitle(payload, nothingToSend, qrOnly)
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -359,8 +365,14 @@ private fun SendScreen(
 
             if (state is HandshakeState.Idle && payload != null && !needsPermissions) {
                 Spacer(Modifier.height(12.dp))
-                TextButton(onClick = onScanCode) {
-                    Text(stringResource(R.string.action_scan_code))
+                if (qrOnly) {
+                    Button(onClick = onScanCode, modifier = Modifier.height(56.dp)) {
+                        Text(stringResource(R.string.action_scan_code))
+                    }
+                } else {
+                    TextButton(onClick = onScanCode) {
+                        Text(stringResource(R.string.action_scan_code))
+                    }
                 }
             }
 
@@ -403,8 +415,10 @@ private fun HandshakeState.toBlobShape(): BeamShape = when (this) {
 }
 
 @Composable
-private fun HandshakeState.headline(nothingToSend: Boolean, nfcEnabled: Boolean): String = when {
+private fun HandshakeState.headline(nothingToSend: Boolean, nfcEnabled: Boolean, qrOnly: Boolean): String = when {
     nothingToSend -> stringResource(R.string.send_nothing_title)
+    qrOnly && (this == HandshakeState.Idle || this is HandshakeState.AwaitingTap) ->
+        stringResource(R.string.send_scan_title)
     !nfcEnabled && this is HandshakeState.AwaitingTap -> stringResource(R.string.send_nfc_off_title)
     else -> when (this) {
         HandshakeState.Idle, is HandshakeState.AwaitingTap -> stringResource(R.string.send_tap_title)
@@ -419,8 +433,10 @@ private fun HandshakeState.headline(nothingToSend: Boolean, nfcEnabled: Boolean)
 }
 
 @Composable
-private fun HandshakeState.subtitle(payload: BeamPayload?, nothingToSend: Boolean): String = when {
+private fun HandshakeState.subtitle(payload: BeamPayload?, nothingToSend: Boolean, qrOnly: Boolean): String = when {
     nothingToSend -> stringResource(R.string.send_nothing_subtitle)
+    qrOnly && (this == HandshakeState.Idle || this is HandshakeState.AwaitingTap) ->
+        stringResource(R.string.scan_hint)
     else -> when (this) {
         HandshakeState.Idle, is HandshakeState.AwaitingTap -> stringResource(R.string.send_tap_subtitle)
         is HandshakeState.Transferring -> buildString {

@@ -190,38 +190,14 @@ fun PermissionBanner(state: PermissionUiState, modifier: Modifier = Modifier) {
  * mysteriously once the phones are already touching and one that never needed to be tried.
  */
 @Composable
-fun RadioBanner(modifier: Modifier = Modifier) {
+fun RadioBanner(modifier: Modifier = Modifier, qrOnly: Boolean = false) {
     val context = LocalContext.current
     var off by remember { mutableStateOf(BeamRadios.off(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { off = BeamRadios.off(context) }
 
-    // A phone with no NFC cannot beam in either direction, and no setting will fix it. Say so
-    // plainly rather than listing switches that are beside the point.
-    if (!BeamRadios.hasNfc(context)) {
-        Card(
-            modifier = modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-            ),
-        ) {
-            Column(Modifier.padding(20.dp)) {
-                Text(
-                    stringResource(R.string.radio_no_nfc_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.radio_no_nfc_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                )
-            }
-        }
-        return
-    }
-
-    if (off.isEmpty()) return
+    // NFC being off is not worth mentioning when beaming is QR-only, because taps are not used.
+    val visible = off.filterNot { qrOnly && it == BeamRadios.Radio.NFC }
+    if (visible.isEmpty()) return
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -234,7 +210,7 @@ fun RadioBanner(modifier: Modifier = Modifier) {
                 stringResource(R.string.radio_title),
                 style = MaterialTheme.typography.titleMedium,
             )
-            off.forEach { radio ->
+            visible.forEach { radio ->
                 Spacer(Modifier.height(10.dp))
                 Text(
                     stringResource(radio.bodyRes()),

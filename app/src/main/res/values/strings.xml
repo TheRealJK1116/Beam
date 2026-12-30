@@ -74,8 +74,6 @@
     <string name="radio_location_action">Location settings</string>
     <string name="radio_bluetooth_body">Bluetooth is off. Beam only falls back to it when the direct Wi-Fi link cannot be made, so this is the least urgent of these.</string>
     <string name="radio_bluetooth_action">Bluetooth settings</string>
-    <string name="radio_no_nfc_title">This phone has no NFC</string>
-    <string name="radio_no_nfc_body">Beam works by two phones touching, so it cannot send or receive on this device. Nothing in Settings will change that.</string>
     <string name="declined_tap_title">A phone tapped yours and Beam had to say no</string>
     <string name="declined_tap_body">It happened while Beam was closed, and without the permissions above there was no way to answer or to tell you at the time. Grant them and the next tap will work.</string>
     <string name="action_got_it">Got it</string>
@@ -150,4 +148,16 @@
     <string name="scan_no_camera">Camera access is off. You can still beam by tapping phones.</string>
     <string name="scan_camera_failed">The camera could not start.</string>
     <string name="tile_receiving">Beam receiving</string>
+    <string name="setting_qr_section">QR codes</string>
+    <string name="setting_qr_only">QR-only mode</string>
+    <string name="setting_qr_only_sub">Beam by scanning a code instead of tapping. This phone will not start or accept taps.</string>
+    <string name="setting_qr_only_no_nfc_sub">Always on, because this phone has no NFC to tap with.</string>
+    <string name="setting_show_code_button">Show my code on the home screen</string>
+    <string name="setting_show_code_button_sub">The button that shows this device\'s code</string>
+    <string name="setting_code_shortcut">Show my code from the app icon</string>
+    <string name="setting_code_shortcut_sub">A long-press shortcut on the launcher icon</string>
+    <string name="setting_camera">Camera for scanning</string>
+    <string name="setting_camera_on">Allowed</string>
+    <string name="setting_camera_off">Not allowed. Scanning needs the camera.</string>
+    <string name="send_scan_title">Scan a code to beam</string>
 </resources>

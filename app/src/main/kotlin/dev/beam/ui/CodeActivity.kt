@@ -81,7 +81,7 @@ private fun CodeScreen(container: BeamContainer, onClose: () -> Unit) {
 
     // A new code is minted each time: the receive window is short, so an old code goes stale.
     LaunchedEffect(generation) {
-        val token = container.mintSessionForTap()
+        val token = container.mintSessionForCode()
         if (token == null) {
             code = null
             unavailable = true

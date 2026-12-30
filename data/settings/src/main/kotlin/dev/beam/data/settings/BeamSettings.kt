@@ -28,6 +28,12 @@ data class SettingsState(
     val screenOffReceiving: Boolean = true,
     /** Devices the user has switched auto-accept off for. They are still asked every time. */
     val autoAcceptRevoked: Set<String> = emptySet(),
+    /** Use QR codes instead of taps. Also forced on, separately, for a phone with no NFC. */
+    val qrOnlyMode: Boolean = false,
+    /** The home screen button that shows this phone's code. */
+    val showCodeButton: Boolean = true,
+    /** The long-press launcher shortcut that shows this phone's code. */
+    val codeShortcut: Boolean = true,
     val deviceName: String = Build.MODEL ?: "Android phone",
     /** Wi-Fi Direct is the preferred radio; switching it off leaves Nearby as the only one. */
     val wifiDirectEnabled: Boolean = true,
@@ -49,6 +55,9 @@ class BeamSettings(context: Context) {
             autoAcceptKnownDevices = prefs[Keys.autoAccept] ?: false,
             screenOffReceiving = prefs[Keys.screenOffReceiving] ?: true,
             autoAcceptRevoked = prefs[Keys.autoAcceptRevoked] ?: emptySet(),
+            qrOnlyMode = prefs[Keys.qrOnlyMode] ?: false,
+            showCodeButton = prefs[Keys.showCodeButton] ?: true,
+            codeShortcut = prefs[Keys.codeShortcut] ?: true,
             deviceName = prefs[Keys.deviceName]?.takeIf { it.isNotBlank() } ?: (Build.MODEL ?: "Android phone"),
             wifiDirectEnabled = prefs[Keys.wifiDirect] ?: true,
             nearbyEnabled = prefs[Keys.nearby] ?: true,
@@ -66,6 +75,12 @@ class BeamSettings(context: Context) {
         val current = it[Keys.autoAcceptRevoked] ?: emptySet()
         it[Keys.autoAcceptRevoked] = if (allowed) current - peerStableId else current + peerStableId
     }
+
+    suspend fun setQrOnlyMode(enabled: Boolean) = edit { it[Keys.qrOnlyMode] = enabled }
+
+    suspend fun setShowCodeButton(enabled: Boolean) = edit { it[Keys.showCodeButton] = enabled }
+
+    suspend fun setCodeShortcut(enabled: Boolean) = edit { it[Keys.codeShortcut] = enabled }
 
     suspend fun setSimulationEnabled(enabled: Boolean) = edit { it[Keys.simulation] = enabled }
 
@@ -104,6 +119,9 @@ class BeamSettings(context: Context) {
         val simulation = booleanPreferencesKey("simulation_enabled")
         val screenOffReceiving = booleanPreferencesKey("screen_off_receiving")
         val autoAcceptRevoked = stringSetPreferencesKey("auto_accept_revoked")
+        val qrOnlyMode = booleanPreferencesKey("qr_only_mode")
+        val showCodeButton = booleanPreferencesKey("show_code_button")
+        val codeShortcut = booleanPreferencesKey("code_shortcut")
         val wifiDirect = booleanPreferencesKey("wifi_direct_enabled")
         val nearby = booleanPreferencesKey("nearby_enabled")
     }

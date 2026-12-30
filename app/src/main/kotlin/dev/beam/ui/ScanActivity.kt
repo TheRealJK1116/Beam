@@ -218,5 +218,5 @@ private fun decodeQr(image: ImageProxy): String? {
     }
 }
 
-private fun hasCamera(context: android.content.Context): Boolean =
+internal fun hasCamera(context: android.content.Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED

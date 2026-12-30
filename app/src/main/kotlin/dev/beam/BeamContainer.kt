@@ -160,15 +160,25 @@ class BeamContainer(private val context: Context) {
      * Returning null declines the tap, which the card side turns into a "conditions not
      * satisfied" status and the sender shows as "that device is not accepting beams".
      */
-    fun mintSessionForTap(): SessionToken? {
+    fun mintSessionForTap(): SessionToken? = mintSession(tap = true)
+
+    /** A code the user is showing on screen. No tap is involved, so the tap-only rules do not apply. */
+    fun mintSessionForCode(): SessionToken? = mintSession(tap = false)
+
+    private fun mintSession(tap: Boolean): SessionToken? {
         val snapshot = _settingsSnapshot.value
         if (!snapshot.receivingEnabled) {
             android.util.Log.i(TAG, "Tap declined: receiving is switched off")
             return null
         }
 
+        if (tap && QrPolicy.qrOnly(snapshot.qrOnlyMode, BeamRadios.hasNfc(context))) {
+            android.util.Log.i(TAG, "Tap declined: QR-only mode is on")
+            return null
+        }
+
         val screenOn = (context.getSystemService(android.os.PowerManager::class.java))?.isInteractive ?: true
-        if (!TapPolicy.screenStateAllows(snapshot.screenOffReceiving, screenOn)) {
+        if (tap && !TapPolicy.screenStateAllows(snapshot.screenOffReceiving, screenOn)) {
             android.util.Log.i(TAG, "Tap declined: screen is off and screen-off receiving is switched off")
             return null
         }

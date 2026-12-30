@@ -1,5 +1,10 @@
 package dev.beam.ui
 
+import dev.beam.QrPolicy
+import dev.beam.CodeShortcut
+import dev.beam.BeamRadios
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.lifecycleScope
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -95,7 +100,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        publishShortcuts()
+        lifecycleScope.launch {
+            val settings = container.settings.state.first()
+            CodeShortcut.sync(
+                this@MainActivity,
+                QrPolicy.qrOnly(settings.qrOnlyMode, BeamRadios.hasNfc(this@MainActivity)) || settings.codeShortcut,
+            )
+        }
 
         setContent {
             BeamTheme {
@@ -154,22 +165,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/**
- * A launcher long-press shortcut to this phone's code. Set here rather than in the Application,
- * because the Application also starts on the NFC tap path and must stay cheap.
- */
-private fun MainActivity.publishShortcuts() {
-    val manager = getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
-    val shortcut = android.content.pm.ShortcutInfo.Builder(this, "show_code")
-        .setShortLabel(getString(R.string.code_open))
-        .setLongLabel(getString(R.string.code_open))
-        .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_tile_receiving))
-        .setIntent(Intent(Intent.ACTION_VIEW, null, this, CodeActivity::class.java))
-        .build()
-    runCatching { manager.dynamicShortcuts = listOf(shortcut) }
-        .onFailure { android.util.Log.w("BeamShortcuts", "Could not publish shortcuts", it) }
-}
-
 // ------------------------------------------------------------------ permissions
 
 // ------------------------------------------------------------------------ home
@@ -186,6 +181,9 @@ private fun HomeScreen(
     val history by remember { container.database.transfers().recent() }
         .collectAsState(initial = emptyList())
     val context = LocalContext.current
+    val settings by container.settingsSnapshot.collectAsState()
+    val qrOnly = QrPolicy.qrOnly(settings.qrOnlyMode, BeamRadios.hasNfc(context))
+    val showCode = qrOnly || settings.showCodeButton
 
     // Beam used to be reachable only from the share sheet, which made it both undiscoverable
     // and impossible to start a beam from the app you are looking at.
@@ -205,8 +203,10 @@ private fun HomeScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
-                    IconButton(onClick = onOpenCode) {
-                        Icon(Icons.Default.QrCode, stringResource(R.string.code_open))
+                    if (showCode) {
+                        IconButton(onClick = onOpenCode) {
+                            Icon(Icons.Default.QrCode, stringResource(R.string.code_open))
+                        }
                     }
                     IconButton(onClick = onOpenReceived) {
                         Icon(Icons.Default.Inbox, stringResource(R.string.received_title))
@@ -257,7 +257,7 @@ private fun HomeScreen(
             item { PermissionBanner(permissions) }
             // After the permission banner: being allowed to beam comes before the switches
             // that beaming then needs.
-            item { RadioBanner() }
+            item { RadioBanner(qrOnly = qrOnly) }
 
             if (history.isEmpty()) {
                 item { EmptyHistory(Modifier.height(320.dp)) }

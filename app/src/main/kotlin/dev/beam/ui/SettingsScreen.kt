@@ -1,5 +1,10 @@
 package dev.beam.ui
 
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import dev.beam.QrPolicy
+import dev.beam.CodeShortcut
+import dev.beam.BeamRadios
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -136,6 +141,55 @@ internal fun SettingsScreen(
                 subtitle = stringResource(R.string.setting_auto_accept_sub),
                 checked = settings.autoAcceptKnownDevices,
                 onChange = { scope.launch { container.settings.setAutoAcceptKnownDevices(it) } },
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            SectionHeader(stringResource(R.string.setting_qr_section))
+
+            val hasNfc = BeamRadios.hasNfc(context)
+            val qrOnly = QrPolicy.qrOnly(settings.qrOnlyMode, hasNfc)
+            SettingSwitch(
+                title = stringResource(R.string.setting_qr_only),
+                subtitle = stringResource(
+                    if (hasNfc) R.string.setting_qr_only_sub else R.string.setting_qr_only_no_nfc_sub,
+                ),
+                checked = qrOnly,
+                // Without NFC there is nothing to switch away from, so this stays on.
+                enabled = hasNfc,
+                onChange = {
+                    scope.launch {
+                        container.settings.setQrOnlyMode(it)
+                        CodeShortcut.sync(context, QrPolicy.qrOnly(it, hasNfc) || settings.codeShortcut)
+                    }
+                },
+            )
+            SettingSwitch(
+                title = stringResource(R.string.setting_show_code_button),
+                subtitle = stringResource(R.string.setting_show_code_button_sub),
+                checked = settings.showCodeButton || qrOnly,
+                enabled = !qrOnly,
+                onChange = { scope.launch { container.settings.setShowCodeButton(it) } },
+            )
+            SettingSwitch(
+                title = stringResource(R.string.setting_code_shortcut),
+                subtitle = stringResource(R.string.setting_code_shortcut_sub),
+                checked = settings.codeShortcut || qrOnly,
+                enabled = !qrOnly,
+                onChange = {
+                    scope.launch {
+                        container.settings.setCodeShortcut(it)
+                        CodeShortcut.sync(context, it)
+                    }
+                },
+            )
+            var cameraOn by remember { mutableStateOf(hasCamera(context)) }
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { cameraOn = hasCamera(context) }
+            StatusRow(
+                title = stringResource(R.string.setting_camera),
+                status = stringResource(if (cameraOn) R.string.setting_camera_on else R.string.setting_camera_off),
+                action = if (cameraOn) null else stringResource(R.string.action_open_settings),
+                onAction = { context.launchSafely(appDetailsIntent(context)) },
             )
 
             Spacer(Modifier.height(8.dp))
@@ -322,6 +376,9 @@ private fun batteryIntent(context: Context): Intent =
 
 private fun notificationsIntent(context: Context): Intent =
     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+
+private fun appDetailsIntent(context: Context): Intent =
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
 
 private fun sourceIntent(): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL))
 
