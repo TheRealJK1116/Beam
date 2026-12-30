@@ -72,7 +72,7 @@ class BeamTransferService : Service() {
                 acquireLocks()
                 beginReceiving(token)
                 observeStateOnce()
-                announceIncoming()
+                if (intent.getBooleanExtra(EXTRA_ANNOUNCE, true)) announceIncoming()
             }
         }
         return START_NOT_STICKY
@@ -337,6 +337,7 @@ class BeamTransferService : Service() {
     companion object {
         private const val TAG = "BeamService"
         private const val EXTRA_TOKEN = "dev.beam.extra.TOKEN"
+        private const val EXTRA_ANNOUNCE = "dev.beam.extra.ANNOUNCE"
         private const val ACTION_SEND_GUARD = "dev.beam.action.SEND_GUARD"
 
         /** Upper bound on a single beam; the lock is released on completion long before this. */
@@ -361,9 +362,15 @@ class BeamTransferService : Service() {
             runCatching { context.startForegroundService(intent) }
         }
 
-        fun startReceiving(context: Context, token: SessionToken) {
+        /**
+         * [announce] opens the incoming screen straight away. That suits a tap, where the other
+         * phone is already touching this one. A code the user is showing on screen passes false:
+         * nobody has connected yet, and the incoming prompt belongs to the moment a phone asks.
+         */
+        fun startReceiving(context: Context, token: SessionToken, announce: Boolean = true) {
             val intent = Intent(context, BeamTransferService::class.java)
                 .putExtra(EXTRA_TOKEN, SessionTokenCodec.encode(token))
+                .putExtra(EXTRA_ANNOUNCE, announce)
             // This runs on the HCE binder thread while the phones are touching. A system that
             // refuses the start - which the stricter OEM builds do - would otherwise throw
             // straight into the NFC service rather than just losing the beam.

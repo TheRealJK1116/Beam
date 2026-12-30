@@ -87,7 +87,8 @@ private fun CodeScreen(container: BeamContainer, onClose: () -> Unit) {
             unavailable = true
         } else {
             unavailable = false
-            BeamTransferService.startReceiving(context, token)
+            // Not announced: the incoming screen opens when a phone actually asks to send.
+            BeamTransferService.startReceiving(context, token, announce = false)
             code = SessionTokenText.encode(token)
         }
     }
