@@ -20,14 +20,16 @@ import kotlinx.coroutines.flow.map
  */
 data class SettingsState(
     val receivingEnabled: Boolean = true,
-    val autoAcceptKnownDevices: Boolean = false,
     /**
      * Whether a tap is accepted while the screen is off. Off means the phone must be awake
      * (screen on, possibly still locked) before another phone can beam to it.
      */
     val screenOffReceiving: Boolean = true,
-    /** Devices the user has switched auto-accept off for. They are still asked every time. */
-    val autoAcceptRevoked: Set<String> = emptySet(),
+    /**
+     * Devices the user trusts. A beam from a trusted device that has completed here before is
+     * accepted without asking. Empty by default, so everyone is asked until the user opts in.
+     */
+    val trustedDevices: Set<String> = emptySet(),
     /** Use QR codes instead of taps. Also forced on, separately, for a phone with no NFC. */
     val qrOnlyMode: Boolean = false,
     /** The home screen button that shows this phone's code. */
@@ -52,9 +54,8 @@ class BeamSettings(context: Context) {
     val state: Flow<SettingsState> = store.data.map { prefs ->
         SettingsState(
             receivingEnabled = prefs[Keys.receiving] ?: true,
-            autoAcceptKnownDevices = prefs[Keys.autoAccept] ?: false,
             screenOffReceiving = prefs[Keys.screenOffReceiving] ?: true,
-            autoAcceptRevoked = prefs[Keys.autoAcceptRevoked] ?: emptySet(),
+            trustedDevices = prefs[Keys.trusted] ?: emptySet(),
             qrOnlyMode = prefs[Keys.qrOnlyMode] ?: false,
             showCodeButton = prefs[Keys.showCodeButton] ?: true,
             codeShortcut = prefs[Keys.codeShortcut] ?: true,
@@ -67,14 +68,16 @@ class BeamSettings(context: Context) {
 
     suspend fun setReceivingEnabled(enabled: Boolean) = edit { it[Keys.receiving] = enabled }
 
-    suspend fun setAutoAcceptKnownDevices(enabled: Boolean) = edit { it[Keys.autoAccept] = enabled }
-
     suspend fun setScreenOffReceiving(enabled: Boolean) = edit { it[Keys.screenOffReceiving] = enabled }
 
-    suspend fun setAutoAcceptAllowed(peerStableId: String, allowed: Boolean) = edit {
-        val current = it[Keys.autoAcceptRevoked] ?: emptySet()
-        it[Keys.autoAcceptRevoked] = if (allowed) current - peerStableId else current + peerStableId
+    /** Trusts or un-trusts a device. Trusted devices are accepted without asking. */
+    suspend fun setTrusted(peerStableId: String, trusted: Boolean) = edit {
+        val current = it[Keys.trusted] ?: emptySet()
+        it[Keys.trusted] = if (trusted) current + peerStableId else current - peerStableId
     }
+
+    /** Clearing history clears trust with it, so a device is not silently accepted later. */
+    suspend fun clearTrustedDevices() = edit { it.remove(Keys.trusted) }
 
     suspend fun setQrOnlyMode(enabled: Boolean) = edit { it[Keys.qrOnlyMode] = enabled }
 
@@ -114,11 +117,10 @@ class BeamSettings(context: Context) {
 
     private object Keys {
         val receiving = booleanPreferencesKey("receiving_enabled")
-        val autoAccept = booleanPreferencesKey("auto_accept_known")
         val deviceName = stringPreferencesKey("device_name")
         val simulation = booleanPreferencesKey("simulation_enabled")
         val screenOffReceiving = booleanPreferencesKey("screen_off_receiving")
-        val autoAcceptRevoked = stringSetPreferencesKey("auto_accept_revoked")
+        val trusted = stringSetPreferencesKey("trusted_devices")
         val qrOnlyMode = booleanPreferencesKey("qr_only_mode")
         val showCodeButton = booleanPreferencesKey("show_code_button")
         val codeShortcut = booleanPreferencesKey("code_shortcut")

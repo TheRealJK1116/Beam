@@ -36,8 +36,6 @@
     <string name="setting_receiving_sub">Let other phones beam to this one by tapping it</string>
     <string name="setting_screen_off_receiving">Receive with the screen off</string>
     <string name="setting_screen_off_receiving_sub">Accept a tap even when the screen is off. Turn off to require the screen to be on first</string>
-    <string name="setting_auto_accept">Auto-accept known devices</string>
-    <string name="setting_auto_accept_sub">Skip the confirmation for phones you have accepted before</string>
     <string name="setting_device_name">Device name</string>
     <string name="setting_clear_history">Clear history</string>
     <string name="setting_developer">Developer tools</string>
@@ -102,7 +100,7 @@
 
 
     <!-- Settings -->
-    <string name="setting_radios">Radios</string>
+    <string name="setting_connections">Connections</string>
     <string name="setting_wifi_direct">Wi-Fi Direct</string>
     <string name="setting_wifi_direct_sub">The preferred link. Files cross directly between the two phones, with no pairing prompt.</string>
     <string name="setting_nearby">Nearby Connections</string>
@@ -130,8 +128,7 @@
     <string name="setting_export_history">Export history as CSV</string>
     <string name="setting_export_done">History exported</string>
     <string name="setting_export_failed">Could not write the file</string>
-    <string name="setting_devices">Trusted devices</string>
-    <string name="devices_intro">Beams to these devices are accepted without asking. Switch auto-accept off to be asked each time.</string>
+    <string name="devices_intro">Beams from trusted devices are accepted without asking. Turn a device off to be asked each time.</string>
     <string name="devices_empty">No devices yet. Phones you beam with will appear here.</string>
     <string name="devices_row_sub">%1$d beams · last on %2$s</string>
     <string name="received_title">Received</string>
@@ -148,7 +145,6 @@
     <string name="scan_no_camera">Camera access is off. You can still beam by tapping phones.</string>
     <string name="scan_camera_failed">The camera could not start.</string>
     <string name="tile_receiving">Beam receiving</string>
-    <string name="setting_qr_section">QR codes</string>
     <string name="setting_qr_only">QR-only mode</string>
     <string name="setting_qr_only_sub">Beam by scanning a code instead of tapping. This phone will not start or accept taps.</string>
     <string name="setting_qr_only_no_nfc_sub">Always on, because this phone has no NFC to tap with.</string>
@@ -160,4 +156,7 @@
     <string name="setting_camera_on">Allowed</string>
     <string name="setting_camera_off">Not allowed. Scanning needs the camera.</string>
     <string name="send_scan_title">Scan a code to beam</string>
+    <string name="setting_trusted">Trusted devices</string>
+    <string name="table_device">Device</string>
+    <string name="table_auto_accept">Auto-accept</string>
 </resources>

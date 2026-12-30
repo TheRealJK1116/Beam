@@ -1,5 +1,6 @@
 package dev.beam.ui
 
+import androidx.compose.material3.HorizontalDivider
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import dev.beam.QrPolicy
@@ -67,7 +68,6 @@ internal fun SettingsScreen(
     container: BeamContainer,
     onBack: () -> Unit,
     onOpenDev: () -> Unit,
-    onOpenDevices: () -> Unit,
 ) {
     val context = LocalContext.current
     val settings by container.settingsSnapshot.collectAsStateWithLifecycle()
@@ -77,6 +77,9 @@ internal fun SettingsScreen(
     ) { uri -> if (uri != null) scope.launch { exportHistory(context, container, uri) } }
     var nameDraft by remember(settings.deviceName) { mutableStateOf(settings.deviceName) }
     var confirmClear by remember { mutableStateOf(false) }
+    val records by remember { container.database.transfers().succeeded() }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val peers = remember(records) { dev.beam.data.history.KnownPeers.from(records) }
 
     Scaffold(
         topBar = {
@@ -97,7 +100,7 @@ internal fun SettingsScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            SectionHeader(stringResource(R.string.setting_radios))
+            SectionHeader(stringResource(R.string.setting_connections))
 
             // Each switch is locked while it is the only radio on, so Beam is never left
             // with nothing to move files over. The repository enforces the same rule.
@@ -122,31 +125,6 @@ internal fun SettingsScreen(
             )
 
             Spacer(Modifier.height(12.dp))
-            SectionHeader(stringResource(R.string.setting_receiving_section))
-
-            SettingSwitch(
-                title = stringResource(R.string.setting_receiving),
-                subtitle = stringResource(R.string.setting_receiving_sub),
-                checked = settings.receivingEnabled,
-                onChange = { scope.launch { container.settings.setReceivingEnabled(it) } },
-            )
-            SettingSwitch(
-                title = stringResource(R.string.setting_screen_off_receiving),
-                subtitle = stringResource(R.string.setting_screen_off_receiving_sub),
-                checked = settings.screenOffReceiving,
-                onChange = { scope.launch { container.settings.setScreenOffReceiving(it) } },
-            )
-            SettingSwitch(
-                title = stringResource(R.string.setting_auto_accept),
-                subtitle = stringResource(R.string.setting_auto_accept_sub),
-                checked = settings.autoAcceptKnownDevices,
-                onChange = { scope.launch { container.settings.setAutoAcceptKnownDevices(it) } },
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            SectionHeader(stringResource(R.string.setting_qr_section))
-
             val hasNfc = BeamRadios.hasNfc(context)
             val qrOnly = QrPolicy.qrOnly(settings.qrOnlyMode, hasNfc)
             SettingSwitch(
@@ -190,6 +168,38 @@ internal fun SettingsScreen(
                 status = stringResource(if (cameraOn) R.string.setting_camera_on else R.string.setting_camera_off),
                 action = if (cameraOn) null else stringResource(R.string.action_open_settings),
                 onAction = { context.launchSafely(appDetailsIntent(context)) },
+            )
+
+
+            Spacer(Modifier.height(12.dp))
+            SectionHeader(stringResource(R.string.setting_receiving_section))
+
+            SettingSwitch(
+                title = stringResource(R.string.setting_receiving),
+                subtitle = stringResource(R.string.setting_receiving_sub),
+                checked = settings.receivingEnabled,
+                onChange = { scope.launch { container.settings.setReceivingEnabled(it) } },
+            )
+            SettingSwitch(
+                title = stringResource(R.string.setting_screen_off_receiving),
+                subtitle = stringResource(R.string.setting_screen_off_receiving_sub),
+                checked = settings.screenOffReceiving,
+                onChange = { scope.launch { container.settings.setScreenOffReceiving(it) } },
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.setting_trusted),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                stringResource(R.string.devices_intro),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TrustedDevicesTable(
+                peers = peers,
+                trusted = settings.trustedDevices,
+                onTrust = { id, trusted -> scope.launch { container.settings.setTrusted(id, trusted) } },
             )
 
             Spacer(Modifier.height(8.dp))
@@ -239,9 +249,6 @@ internal fun SettingsScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            TextButton(onClick = onOpenDevices) {
-                Text(stringResource(R.string.setting_devices))
-            }
             TextButton(onClick = { exportLauncher.launch("beam-history.csv") }) {
                 Text(stringResource(R.string.setting_export_history))
             }
@@ -271,7 +278,10 @@ internal fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
-                    scope.launch { container.database.transfers().clear() }
+                    scope.launch {
+                        container.database.transfers().clear()
+                        container.settings.clearTrustedDevices()
+                    }
                 }) { Text(stringResource(R.string.action_clear)) }
             },
             dismissButton = {
@@ -412,60 +422,63 @@ private suspend fun exportHistory(
     ).show()
 }
 
-/** Devices the user has beamed with. Auto-accept can be switched off per device. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Devices you have beamed with, one per row, with auto-accept as a switch on each. It sits in the
+ * Receiving section so trust is next to the switches it works with.
+ */
 @Composable
-internal fun DevicesScreen(container: BeamContainer, onBack: () -> Unit) {
-    val records by remember { container.database.transfers().succeeded() }
-        .collectAsStateWithLifecycle(initialValue = emptyList())
-    val settings by container.settingsSnapshot.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    val peers = remember(records) { dev.beam.data.history.KnownPeers.from(records) }
+private fun TrustedDevicesTable(
+    peers: List<dev.beam.data.history.KnownPeer>,
+    trusted: Set<String>,
+    onTrust: (String, Boolean) -> Unit,
+) {
+    if (peers.isEmpty()) {
+        Text(
+            stringResource(R.string.devices_empty),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+        return
+    }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.setting_devices)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, stringResource(R.string.action_back))
-                    }
-                },
-            )
-        },
-    ) { insets ->
-        Column(
-            Modifier.padding(insets).padding(horizontal = 16.dp),
+    Row(
+        Modifier.fillMaxWidth().padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.table_device),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            stringResource(R.string.table_auto_accept),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    peers.forEach { peer ->
+        HorizontalDivider()
+        val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+            .format(java.util.Date(peer.lastCompletedAt))
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (peers.isEmpty()) {
+            Column(Modifier.weight(1f)) {
+                Text(peer.name, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    stringResource(R.string.devices_empty),
-                    style = MaterialTheme.typography.bodyLarge,
+                    stringResource(R.string.devices_row_sub, peer.beams, date),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 16.dp),
                 )
-                return@Column
             }
-
-            Text(
-                stringResource(R.string.devices_intro),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Switch(
+                checked = peer.stableId in trusted,
+                onCheckedChange = { onTrust(peer.stableId, it) },
             )
-            LazyColumn {
-                items(peers, key = { it.stableId }) { peer ->
-                    val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
-                        .format(java.util.Date(peer.lastCompletedAt))
-                    SettingSwitch(
-                        title = peer.name,
-                        subtitle = stringResource(R.string.devices_row_sub, peer.beams, date),
-                        checked = peer.stableId !in settings.autoAcceptRevoked,
-                        onChange = { allowed ->
-                            scope.launch { container.settings.setAutoAcceptAllowed(peer.stableId, allowed) }
-                        },
-                    )
-                }
-            }
         }
     }
 }

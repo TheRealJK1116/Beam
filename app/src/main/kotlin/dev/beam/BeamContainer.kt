@@ -209,7 +209,9 @@ class BeamContainer(private val context: Context) {
         return SessionToken.mint(
             device = localDevice(),
             transports = transports,
-            autoAcceptHint = snapshot.autoAcceptKnownDevices,
+            // Hints that this receiver may accept without asking. Per-device trust is decided when
+            // the sender is known, so this only says that some device is trusted.
+            autoAcceptHint = snapshot.trustedDevices.isNotEmpty(),
         )
     }
 
