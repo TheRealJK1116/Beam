@@ -189,6 +189,7 @@ private fun HomeScreen(
     var showChooser by remember { mutableStateOf(false) }
     var composingText by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
+    val lastSent by container.lastSent.collectAsState()
     val scope = rememberCoroutineScope()
 
     val filePicker = rememberLauncherForActivityResult(
