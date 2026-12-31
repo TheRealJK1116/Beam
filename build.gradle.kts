@@ -15,7 +15,7 @@ plugins {
  * declares play-services-nearby), but a stray dependency added later would silently reopen the
  * door, so we also fail the build on the import itself.
  */
-val checkTransportBoundary by tasks.registering {
+val checkTransportBoundary = tasks.register("checkTransportBoundary") {
     group = "verification"
     description = "Fails if Google Play Services types are referenced outside :transport:nearby."
 
