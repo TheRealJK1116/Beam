@@ -317,6 +317,8 @@ internal fun SettingsScreen(
                     confirmClear = false
                     scope.launch {
                         container.database.transfers().clear()
+                        container.coordinator.lastRecordedSend.value = null
+                        container.lastSent.value = null
                         container.settings.clearTrustedDevices()
                     }
                 }) { Text(stringResource(R.string.action_clear)) }

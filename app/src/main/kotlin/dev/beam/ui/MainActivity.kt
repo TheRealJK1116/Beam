@@ -290,7 +290,16 @@ private fun HomeScreen(
                     HistoryRow(
                         record,
                         onOpen = { context.openReceived(record) },
-                        onDelete = { scope.launch { container.database.transfers().delete(record.id) } },
+                        onDelete = {
+                            scope.launch {
+                                container.database.transfers().delete(record.id)
+                                // Deleting the beam you sent also removes the Send again card.
+                                if (container.coordinator.lastRecordedSend.value == record.id) {
+                                    container.coordinator.lastRecordedSend.value = null
+                                    container.lastSent.value = null
+                                }
+                            }
+                        },
                     )
                 }
             }
@@ -576,7 +585,16 @@ private fun ReceivedScreen(container: BeamContainer, onBack: () -> Unit, onOpenC
                         record,
                         onOpen = { context.openReceived(record) },
                         onShare = { context.shareReceived(record) },
-                        onDelete = { scope.launch { container.database.transfers().delete(record.id) } },
+                        onDelete = {
+                            scope.launch {
+                                container.database.transfers().delete(record.id)
+                                // Deleting the beam you sent also removes the Send again card.
+                                if (container.coordinator.lastRecordedSend.value == record.id) {
+                                    container.coordinator.lastRecordedSend.value = null
+                                    container.lastSent.value = null
+                                }
+                            }
+                        },
                     )
                 }
             }

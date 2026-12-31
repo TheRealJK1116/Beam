@@ -236,6 +236,7 @@ class SendActivity : ComponentActivity() {
             window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
         }
         container.lastSent.value = toSend
+        container.coordinator.lastRecordedSend.value = null
         // Guard the process first: a large beam outlives this screen.
         dev.beam.BeamTransferService.startSending(this)
         container.coordinator.beginSend(token, toSend)

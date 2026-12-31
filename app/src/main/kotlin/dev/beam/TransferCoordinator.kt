@@ -378,7 +378,7 @@ class TransferCoordinator(
         val failure = (finalState as? HandshakeState.Failed)?.error?.message
 
         runCatching {
-            dao().insert(
+            val id = dao().insert(
                 TransferRecord(
                     outgoing = role == Role.SENDER,
                     label = lastLabel ?: peer.displayName,
@@ -393,8 +393,12 @@ class TransferCoordinator(
                     primaryUri = lastPrimaryUri,
                 )
             )
+            if (role == Role.SENDER) lastRecordedSend.value = id
         }
     }
+
+    /** Row id of the last beam this phone sent, once it is in history. Deleting that row ends Send again. */
+    val lastRecordedSend = MutableStateFlow<Long?>(null)
 
     // Captured as events stream past, so the history row can describe what actually moved.
     private var lastLabel: String? = null
