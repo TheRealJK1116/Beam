@@ -122,6 +122,8 @@ class SendActivity : ComponentActivity() {
                     payload = current,
                     nothingToSend = failed,
                     nfcEnabled = isNfcOn,
+                    hapticFeedback = settings.hapticFeedback,
+                    showDetails = settings.showTransferDetails,
                     needsPermissions = !isReady,
                     locationOff = BeamPermissions.isLocationServiceRequired() &&
                         !BeamPermissions.isLocationServiceOn(this@SendActivity),
@@ -230,7 +232,9 @@ class SendActivity : ComponentActivity() {
             return
         }
         // A tap is the one moment the user needs to feel that the phones have met.
-        window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+        if (container.settingsSnapshot.value.hapticFeedback) {
+            window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+        }
         container.lastSent.value = toSend
         // Guard the process first: a large beam outlives this screen.
         dev.beam.BeamTransferService.startSending(this)
@@ -269,6 +273,8 @@ private fun SendScreen(
     onCancel: () -> Unit,
     onDone: () -> Unit,
     onScanCode: () -> Unit,
+    hapticFeedback: Boolean = true,
+    showDetails: Boolean = false,
     qrOnly: Boolean,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -281,7 +287,7 @@ private fun SendScreen(
     // one when it lands.
     LaunchedEffect(shape) {
         if (shape != lastShape) {
-            when (shape) {
+            if (hapticFeedback) when (shape) {
                 BeamShape.Transferring -> haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 BeamShape.Done -> haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 else -> Unit
@@ -347,7 +353,7 @@ private fun SendScreen(
             )
 
             if (state is HandshakeState.Transferring && !needsPermissions) {
-                TransferDetails(state)
+                TransferDetails(state, expandedByDefault = showDetails)
             }
 
             if (payload != null && state !is HandshakeState.Complete) {

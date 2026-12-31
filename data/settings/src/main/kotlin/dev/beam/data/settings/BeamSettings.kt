@@ -36,6 +36,16 @@ data class SettingsState(
     val showCodeButton: Boolean = true,
     /** The long-press launcher shortcut that shows this phone's code. */
     val codeShortcut: Boolean = true,
+    /** Show how long until the code on the code screen refreshes. */
+    val codeCountdown: Boolean = true,
+    /** Vibrate when phones meet and when a beam finishes. */
+    val hapticFeedback: Boolean = true,
+    /** Open the speed and time-left details by default while a beam runs. */
+    val showTransferDetails: Boolean = false,
+    /** Show the last thing sent as a card on the home screen. */
+    val offerSendAgain: Boolean = true,
+    /** Cancel and Decline buttons on the progress and offer notifications. */
+    val notificationActions: Boolean = true,
     val deviceName: String = Build.MODEL ?: "Android phone",
     /** Wi-Fi Direct is the preferred radio; switching it off leaves Nearby as the only one. */
     val wifiDirectEnabled: Boolean = true,
@@ -59,6 +69,11 @@ class BeamSettings(context: Context) {
             qrOnlyMode = prefs[Keys.qrOnlyMode] ?: false,
             showCodeButton = prefs[Keys.showCodeButton] ?: true,
             codeShortcut = prefs[Keys.codeShortcut] ?: true,
+            codeCountdown = prefs[Keys.codeCountdown] ?: true,
+            hapticFeedback = prefs[Keys.hapticFeedback] ?: true,
+            showTransferDetails = prefs[Keys.showTransferDetails] ?: false,
+            offerSendAgain = prefs[Keys.offerSendAgain] ?: true,
+            notificationActions = prefs[Keys.notificationActions] ?: true,
             deviceName = prefs[Keys.deviceName]?.takeIf { it.isNotBlank() } ?: (Build.MODEL ?: "Android phone"),
             wifiDirectEnabled = prefs[Keys.wifiDirect] ?: true,
             nearbyEnabled = prefs[Keys.nearby] ?: true,
@@ -84,6 +99,16 @@ class BeamSettings(context: Context) {
     suspend fun setShowCodeButton(enabled: Boolean) = edit { it[Keys.showCodeButton] = enabled }
 
     suspend fun setCodeShortcut(enabled: Boolean) = edit { it[Keys.codeShortcut] = enabled }
+
+    suspend fun setCodeCountdown(enabled: Boolean) = edit { it[Keys.codeCountdown] = enabled }
+
+    suspend fun setHapticFeedback(enabled: Boolean) = edit { it[Keys.hapticFeedback] = enabled }
+
+    suspend fun setShowTransferDetails(enabled: Boolean) = edit { it[Keys.showTransferDetails] = enabled }
+
+    suspend fun setOfferSendAgain(enabled: Boolean) = edit { it[Keys.offerSendAgain] = enabled }
+
+    suspend fun setNotificationActions(enabled: Boolean) = edit { it[Keys.notificationActions] = enabled }
 
     suspend fun setSimulationEnabled(enabled: Boolean) = edit { it[Keys.simulation] = enabled }
 
@@ -124,6 +149,11 @@ class BeamSettings(context: Context) {
         val qrOnlyMode = booleanPreferencesKey("qr_only_mode")
         val showCodeButton = booleanPreferencesKey("show_code_button")
         val codeShortcut = booleanPreferencesKey("code_shortcut")
+        val codeCountdown = booleanPreferencesKey("code_countdown")
+        val hapticFeedback = booleanPreferencesKey("haptic_feedback")
+        val showTransferDetails = booleanPreferencesKey("show_transfer_details")
+        val offerSendAgain = booleanPreferencesKey("offer_send_again")
+        val notificationActions = booleanPreferencesKey("notification_actions")
         val wifiDirect = booleanPreferencesKey("wifi_direct_enabled")
         val nearby = booleanPreferencesKey("nearby_enabled")
     }

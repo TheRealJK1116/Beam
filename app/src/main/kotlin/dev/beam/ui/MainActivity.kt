@@ -189,7 +189,6 @@ private fun HomeScreen(
     var showChooser by remember { mutableStateOf(false) }
     var composingText by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
-    val lastSent by container.lastSent.collectAsState()
     val scope = rememberCoroutineScope()
 
     val filePicker = rememberLauncherForActivityResult(
@@ -261,7 +260,7 @@ private fun HomeScreen(
             // that beaming then needs.
             item { RadioBanner(qrOnly = qrOnly) }
 
-            lastSent?.let { last ->
+            lastSent?.takeIf { settings.offerSendAgain }?.let { last ->
                 item {
                     SendAgainCard(last.label) {
                         context.startActivity(

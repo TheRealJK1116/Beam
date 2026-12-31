@@ -182,4 +182,15 @@
     <string name="details_left_unknown">Working out the time left…</string>
     <string name="details_seconds">%1$d s</string>
     <string name="details_minutes">%1$d min %2$d s</string>
+    <string name="setting_code_countdown">Show the refresh countdown</string>
+    <string name="setting_code_countdown_sub">On the code screen, show how long until the code refreshes</string>
+    <string name="setting_transfers_section">Transfers</string>
+    <string name="setting_details">Show speed and time left</string>
+    <string name="setting_details_sub">Open the details drop-down by default while a beam runs</string>
+    <string name="setting_offer_send_again">Offer Send again</string>
+    <string name="setting_offer_send_again_sub">Show the last thing you sent on the home screen</string>
+    <string name="setting_haptics">Vibrate on tap and completion</string>
+    <string name="setting_haptics_sub">A short buzz when phones meet, and a firmer one when a beam finishes</string>
+    <string name="setting_notification_actions">Cancel and Decline buttons</string>
+    <string name="setting_notification_actions_sub">Show the buttons on progress and offer notifications</string>
 </resources>

@@ -242,7 +242,11 @@ class BeamTransferService : Service() {
                 }
             )
             .setProgress(100, (state.fraction * 100).toInt(), state.totalBytes <= 0)
-            .addAction(0, getString(R.string.action_cancel), servicePendingIntent(ACTION_CANCEL, 1))
+            .also {
+                if (container.settingsSnapshot.value.notificationActions) {
+                    it.addAction(0, getString(R.string.action_cancel), servicePendingIntent(ACTION_CANCEL, 1))
+                }
+            }
             .build()
     }
 
@@ -296,7 +300,11 @@ class BeamTransferService : Service() {
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setContentIntent(pending)
             .setAutoCancel(true)
-            .addAction(0, getString(R.string.action_decline), servicePendingIntent(ACTION_DECLINE, 2))
+            .also {
+                if (container.settingsSnapshot.value.notificationActions) {
+                    it.addAction(0, getString(R.string.action_decline), servicePendingIntent(ACTION_DECLINE, 2))
+                }
+            }
 
         // Only worth attaching when the system will honour it. From Android 14 this is a
         // special access that Beam is not granted by default, and an unhonoured full-screen

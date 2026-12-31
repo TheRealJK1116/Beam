@@ -161,6 +161,12 @@ internal fun SettingsScreen(
                     }
                 },
             )
+            SettingSwitch(
+                title = stringResource(R.string.setting_code_countdown),
+                subtitle = stringResource(R.string.setting_code_countdown_sub),
+                checked = settings.codeCountdown,
+                onChange = { scope.launch { container.settings.setCodeCountdown(it) } },
+            )
             var cameraOn by remember { mutableStateOf(hasCamera(context)) }
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { cameraOn = hasCamera(context) }
             StatusRow(
@@ -172,6 +178,32 @@ internal fun SettingsScreen(
 
 
             Spacer(Modifier.height(12.dp))
+            SectionHeader(stringResource(R.string.setting_transfers_section))
+            SettingSwitch(
+                title = stringResource(R.string.setting_details),
+                subtitle = stringResource(R.string.setting_details_sub),
+                checked = settings.showTransferDetails,
+                onChange = { scope.launch { container.settings.setShowTransferDetails(it) } },
+            )
+            SettingSwitch(
+                title = stringResource(R.string.setting_offer_send_again),
+                subtitle = stringResource(R.string.setting_offer_send_again_sub),
+                checked = settings.offerSendAgain,
+                onChange = { scope.launch { container.settings.setOfferSendAgain(it) } },
+            )
+            SettingSwitch(
+                title = stringResource(R.string.setting_haptics),
+                subtitle = stringResource(R.string.setting_haptics_sub),
+                checked = settings.hapticFeedback,
+                onChange = { scope.launch { container.settings.setHapticFeedback(it) } },
+            )
+            SettingSwitch(
+                title = stringResource(R.string.setting_notification_actions),
+                subtitle = stringResource(R.string.setting_notification_actions_sub),
+                checked = settings.notificationActions,
+                onChange = { scope.launch { container.settings.setNotificationActions(it) } },
+            )
+
             SectionHeader(stringResource(R.string.setting_receiving_section))
 
             SettingSwitch(

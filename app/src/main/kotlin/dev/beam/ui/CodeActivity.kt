@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,7 @@ private fun CodeScreen(container: BeamContainer, onClose: () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var generation by remember { mutableIntStateOf(0) }
     var code by remember { mutableStateOf<String?>(null) }
+    val settings by container.settingsSnapshot.collectAsState()
     var mintedAt by remember { mutableLongStateOf(0L) }
     // Ticks once a second so the countdown on screen stays current.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -163,16 +165,18 @@ private fun CodeScreen(container: BeamContainer, onClose: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    stringResource(
-                        R.string.code_refresh_in,
-                        ((mintedAt + CODE_REFRESH_MS - now) / 1_000).coerceAtLeast(0L),
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
+                if (settings.codeCountdown) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(
+                            R.string.code_refresh_in,
+                            ((mintedAt + CODE_REFRESH_MS - now) / 1_000).coerceAtLeast(0L),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
 
         }

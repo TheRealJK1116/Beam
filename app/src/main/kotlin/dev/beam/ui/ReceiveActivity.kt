@@ -63,9 +63,12 @@ class ReceiveActivity : ComponentActivity() {
         setContent {
             BeamTheme {
                 val state by container.coordinator.state.collectAsStateWithLifecycle()
+                val settings by container.settingsSnapshot.collectAsStateWithLifecycle()
                 val pending by container.coordinator.pendingDecision.collectAsStateWithLifecycle()
 
                 ReceiveScreen(
+                    hapticFeedback = settings.hapticFeedback,
+                    showDetails = settings.showTransferDetails,
                     state = state.takeIf { it.belongsTo(Role.RECEIVER) } ?: HandshakeState.Idle,
                     pending = pending,
                     onAccept = { pending?.accept() },
@@ -108,16 +111,18 @@ private fun ReceiveScreen(
     onDecline: () -> Unit,
     onCancel: () -> Unit,
     onDone: () -> Unit,
+    hapticFeedback: Boolean = true,
+    showDetails: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
 
     LaunchedEffect(pending) {
-        if (pending != null) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (pending != null && hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
     LaunchedEffect(state) {
         if (state is HandshakeState.Complete) {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            if (hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             delay(1_400)
             onDone()
         }
@@ -207,7 +212,7 @@ private fun ReceiveScreen(
                         textAlign = TextAlign.Center,
                     )
 
-                    (state as? HandshakeState.Transferring)?.let { TransferDetails(it) }
+                    (state as? HandshakeState.Transferring)?.let { TransferDetails(it, expandedByDefault = showDetails) }
                     Spacer(Modifier.height(16.dp))
                     // Until now a receiver could only wait: having accepted, there was no way
                     // to stop a file you had changed your mind about.

@@ -25,8 +25,13 @@ import dev.beam.ui.formatBytes
  * as it was.
  */
 @Composable
-fun TransferDetails(state: HandshakeState.Transferring, modifier: Modifier = Modifier) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+fun TransferDetails(
+    state: HandshakeState.Transferring,
+    modifier: Modifier = Modifier,
+    /** From Settings: open the details straight away. The user can still close them. */
+    expandedByDefault: Boolean = false,
+) {
+    var expanded by rememberSaveable { mutableStateOf(expandedByDefault) }
     val meter = remember { SpeedMeter() }
     var bytesPerSecond by remember { mutableStateOf<Long?>(null) }
 
