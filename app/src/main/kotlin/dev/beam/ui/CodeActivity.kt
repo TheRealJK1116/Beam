@@ -170,7 +170,7 @@ private fun CodeScreen(container: BeamContainer, onClose: () -> Unit) {
                     Text(
                         stringResource(
                             R.string.code_refresh_in,
-                            ((mintedAt + CODE_REFRESH_MS - now) / 1_000).coerceAtLeast(0L),
+                            codeSecondsLeft(mintedAt, now),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -188,6 +188,10 @@ private const val QR_PX = 720
 /** A code is good for the 30-second receive window, so refresh a little before that. */
 private const val CODE_REFRESH_MS = 25_000L
 private const val ACTIVE_CHECK_MS = 1_000L
+
+/** Whole seconds until the code refreshes, never negative. */
+internal fun codeSecondsLeft(mintedAt: Long, now: Long): Long =
+    ((mintedAt + CODE_REFRESH_MS - now) / 1_000).coerceAtLeast(0L)
 
 /** Renders the text as a black-on-white QR code. Pure computation: no Android state involved. */
 private fun qrBitmap(text: String, sizePx: Int): Bitmap {

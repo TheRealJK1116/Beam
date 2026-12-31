@@ -47,7 +47,7 @@ fun TransferDetails(
         AnimatedVisibility(visible = expanded) {
             val speed = bytesPerSecond
             val remaining = state.totalBytes - state.transferredBytes
-            val secondsLeft = if (speed == null || speed <= 0 || remaining <= 0) null else remaining / speed
+            val secondsLeft = estimateSecondsLeft(remaining, speed)
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
@@ -61,13 +61,19 @@ fun TransferDetails(
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    when {
-                        secondsLeft == null -> stringResource(R.string.details_left_unknown)
-                        secondsLeft < 60 -> stringResource(R.string.details_left, stringResource(R.string.details_seconds, secondsLeft))
-                        else -> stringResource(
-                            R.string.details_left,
-                            stringResource(R.string.details_minutes, secondsLeft / 60, secondsLeft % 60),
-                        )
+                    if (secondsLeft == null) {
+                        stringResource(R.string.details_left_unknown)
+                    } else {
+                        when (val t = timeLeftParts(secondsLeft)) {
+                            is TimeLeft.Seconds -> stringResource(
+                                R.string.details_left,
+                                stringResource(R.string.details_seconds, t.seconds),
+                            )
+                            is TimeLeft.MinutesSeconds -> stringResource(
+                                R.string.details_left,
+                                stringResource(R.string.details_minutes, t.minutes, t.seconds),
+                            )
+                        }
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -77,3 +83,18 @@ fun TransferDetails(
         }
     }
 }
+
+/** Seconds until the transfer finishes at this speed, or null when there is no honest answer yet. */
+internal fun estimateSecondsLeft(remainingBytes: Long, bytesPerSecond: Long?): Long? =
+    if (bytesPerSecond == null || bytesPerSecond <= 0 || remainingBytes <= 0) null
+    else remainingBytes / bytesPerSecond
+
+/** How a time left is shown: plain seconds under a minute, minutes and seconds from then on. */
+internal sealed interface TimeLeft {
+    data class Seconds(val seconds: Long) : TimeLeft
+    data class MinutesSeconds(val minutes: Long, val seconds: Long) : TimeLeft
+}
+
+internal fun timeLeftParts(seconds: Long): TimeLeft =
+    if (seconds < 60) TimeLeft.Seconds(seconds)
+    else TimeLeft.MinutesSeconds(seconds / 60, seconds % 60)

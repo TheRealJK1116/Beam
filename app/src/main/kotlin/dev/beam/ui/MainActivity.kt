@@ -659,7 +659,7 @@ private suspend fun Context.copyReceivedText(record: TransferRecord) {
 private fun Context.openBeamFolder() {
     val folder = android.provider.DocumentsContract.buildDocumentUri(
         "com.android.externalstorage.documents",
-        "primary:Download/Beam",
+        "primary:${android.os.Environment.DIRECTORY_DOWNLOADS}/Beam",
     )
     val intent = Intent(Intent.ACTION_VIEW)
         .setDataAndType(folder, android.provider.DocumentsContract.Document.MIME_TYPE_DIR)

@@ -1,5 +1,7 @@
 package dev.beam.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import dev.beam.ui.components.TransferDetails
 import dev.beam.QrPolicy
 import android.os.Bundle
@@ -165,9 +167,17 @@ class SendActivity : ComponentActivity() {
 
     private fun resolvePayload(source: android.content.Intent) {
         if (source.getBooleanExtra(SEND_AGAIN_EXTRA, false)) {
-            // The payload from the last beam, straight from memory. Nothing is read again.
-            payload.value = container.lastSent.value
-            resolveError.value = container.lastSent.value == null
+            // One shot: a rotation or a relaunch of this intent must not send the beam again.
+            source.removeExtra(SEND_AGAIN_EXTRA)
+            val last = container.lastSent.value
+            lifecycleScope.launch {
+                // The file may have been deleted, or its access revoked, since it was sent.
+                // Then it is not sent again, and the card goes with it.
+                val readable = last != null && withContext(Dispatchers.IO) { last.isReadable() }
+                if (last != null && !readable) container.lastSent.value = null
+                payload.value = last?.takeIf { readable }
+                resolveError.value = !readable
+            }
             return
         }
         lifecycleScope.launch {
@@ -180,6 +190,15 @@ class SendActivity : ComponentActivity() {
             payload.value = resolved
             resolveError.value = resolved == null
         }
+    }
+
+    /** Whether every file in a beam can still be opened. Text and links are always there. */
+    private fun BeamPayload.isReadable(): Boolean = when (this) {
+        is BeamPayload.Files -> files.all { ref ->
+            runCatching { contentResolver.openFileDescriptor(android.net.Uri.parse(ref.uri), "r")?.use { true } }
+                .getOrNull() == true
+        }
+        else -> true
     }
 
     override fun onResume() {
