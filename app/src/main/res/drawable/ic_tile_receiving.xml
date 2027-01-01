@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Monochrome: Quick Settings and shortcuts tint this themselves. -->
+<!-- The Beam bolt, in one colour: Quick Settings tints it to match the tile state. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -7,8 +7,5 @@
     android:viewportHeight="24">
     <path
         android:fillColor="#FF000000"
-        android:pathData="M11,3h2v10h3l-4,5 -4,-5h3z" />
-    <path
-        android:fillColor="#FF000000"
-        android:pathData="M5,19h14v2H5z" />
+        android:pathData="M15.6,1.92L8.4,12.72H12.72L11.28,22.08L18.48,11.28H14.16Z" />
 </vector>
