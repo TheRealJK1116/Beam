@@ -108,7 +108,6 @@ Settings also exports history as CSV and clears it, and **About** shows the vers
 - The progress notification has a Cancel button, and the offer notification has a Decline button.
 - The send and receive screens have a Details drop-down with speed and time left.
 - The code screen shows how long until the code refreshes.
-- The received screen has an Open the Beam folder button.
 
 ## Building
 

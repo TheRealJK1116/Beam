@@ -1,10 +1,7 @@
 package dev.beam.ui
 
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.foundation.combinedClickable
 import kotlinx.coroutines.withContext
-import dev.beam.BEAM_FOLDER_NAME
-import dev.beam.data.settings.FileBrowsers
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.material.icons.filled.ContentCopy
 import dev.beam.QrPolicy
@@ -553,9 +550,6 @@ private fun ReceivedScreen(container: BeamContainer, onBack: () -> Unit, onOpenC
                     }
                 },
                 actions = {
-                    IconButton(onClick = { context.openBeamFolder(settings.fileBrowser) }) {
-                        Icon(Icons.Default.FolderOpen, stringResource(R.string.received_open_folder))
-                    }
                     if (showCode) {
                         IconButton(onClick = onOpenCode) {
                             Icon(Icons.Default.QrCode, stringResource(R.string.code_open))
@@ -655,61 +649,6 @@ private suspend fun Context.copyReceivedText(record: TransferRecord) {
     }
     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Beam", text.trim()))
     Toast.makeText(this, getString(R.string.received_copied), Toast.LENGTH_SHORT).show()
-}
-
-/** File browsers Beam hands a folder to, tried in this order before any generic viewer. */
-private val knownFileBrowsers = listOf(
-    FileBrowsers.MATERIAL_FILES,
-    FileBrowsers.FILES_BY_GOOGLE,
-    FileBrowsers.SAMSUNG_MY_FILES,
-)
-
-/**
- * Opens Download/Beam in a file browser. Each known browser is asked by package first, then any
- * app that declares a folder viewer. Each candidate is checked with resolveActivity, because some
- * phones show their own "cannot open" message without raising an error. If none will take the
- * folder, the system folder picker opens on it instead.
- */
-private fun Context.openBeamFolder(chosenBrowser: String) {
-    val authority = "com.android.externalstorage.documents"
-    val downloads = android.os.Environment.DIRECTORY_DOWNLOADS
-    val beamFolder = android.provider.DocumentsContract.buildDocumentUri(authority, "primary:$downloads/$BEAM_FOLDER_NAME")
-    val types = listOf("resource/folder", "inode/directory", android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
-
-    fun view(type: String, package_: String? = null): Intent =
-        Intent(Intent.ACTION_VIEW)
-            .setDataAndType(beamFolder, type)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            .also { if (package_ != null) it.setPackage(package_) }
-
-    // Samsung My Files takes a plain path, not a URI, through its own action. It goes first so
-    // that a Samsung phone opens the folder itself rather than the app's main screen.
-    val folderPath = java.io.File(
-        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
-        BEAM_FOLDER_NAME,
-    ).path
-    val samsungMyFiles = Intent("samsung.myfiles.intent.action.LAUNCH_MY_FILES")
-        .setPackage("com.sec.android.app.myfiles")
-        .putExtra("samsung.myfiles.intent.extra.START_PATH", folderPath)
-
-    // A browser picked in Settings is the only one tried. On Automatic, every known browser is,
-    // and then any app that declares a folder viewer.
-    val chosen = chosenBrowser.takeIf { it != FileBrowsers.AUTO }
-    val candidates = buildList {
-        if (chosen == null || chosen == FileBrowsers.SAMSUNG_MY_FILES) add(samsungMyFiles)
-        addAll((chosen?.let { listOf(it) } ?: knownFileBrowsers).flatMap { pkg -> types.map { view(it, pkg) } })
-        if (chosen == null) addAll(types.map { view(it) })
-    }
-    val viewer = candidates.firstOrNull {
-        packageManager.resolveActivity(it, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) != null
-    }
-    if (viewer != null && runCatching { startActivity(viewer) }.isSuccess) return
-
-    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-        .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, beamFolder)
-    if (runCatching { startActivity(picker) }.isSuccess) return
-
-    Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show()
 }
 
 private fun Context.openReceived(record: TransferRecord) {

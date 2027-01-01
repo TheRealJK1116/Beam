@@ -114,7 +114,6 @@ Use two phones. Record the Android version and whether NFC is on for each run.
 - [ ] Long-press a history row: confirm dialog shows; Remove deletes the row; the file stays
 - [ ] Cancel in the dialog keeps the row
 - [ ] Copy a received note: clipboard holds the text; a link copies the URL
-- [ ] Open the Beam folder: the file manager opens `Downloads/Beam`; a missing folder shows the message
 - [ ] History filter: All / Sent / Received / Failed each show the right rows; empty filter shows the message
 - [ ] CSV export opens in a spreadsheet with the columns in order and formula cells neutralised
 - [ ] Send again: appears after a beam; works in the same session; is gone after the app restarts

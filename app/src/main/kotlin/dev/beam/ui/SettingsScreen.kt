@@ -17,11 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.RadioButton
-import androidx.compose.ui.semantics.Role
-import dev.beam.data.settings.FileBrowsers
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -217,39 +212,6 @@ internal fun SettingsScreen(
                 checked = settings.receivingEnabled,
                 onChange = { scope.launch { container.settings.setReceivingEnabled(it) } },
             )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.setting_file_browser),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                stringResource(R.string.setting_file_browser_sub),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            listOf(
-                FileBrowsers.AUTO to R.string.file_browser_auto,
-                FileBrowsers.MATERIAL_FILES to R.string.file_browser_material_files,
-                FileBrowsers.FILES_BY_GOOGLE to R.string.file_browser_files_by_google,
-                FileBrowsers.SAMSUNG_MY_FILES to R.string.file_browser_samsung_my_files,
-            ).forEach { (packageName, label) ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .selectable(
-                            selected = settings.fileBrowser == packageName,
-                            onClick = { scope.launch { container.settings.setFileBrowser(packageName) } },
-                            role = Role.RadioButton,
-                        )
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = settings.fileBrowser == packageName, onClick = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(label))
-                }
-            }
-
             SettingSwitch(
                 title = stringResource(R.string.setting_screen_off_receiving),
                 subtitle = stringResource(

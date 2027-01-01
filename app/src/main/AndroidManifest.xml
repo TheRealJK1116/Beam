@@ -138,25 +138,6 @@
         android:required="false" />
 
     <!-- So Beam can tell whether a file manager will open its folder (Android 11+ hides apps otherwise). -->
-    <queries>
-        <!-- File browsers Beam hands a folder to: Material Files, Files by Google, Samsung My Files. -->
-        <package android:name="me.zhanghai.android.files" />
-        <package android:name="com.google.android.apps.nbu.files" />
-        <package android:name="com.sec.android.app.myfiles" />
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:mimeType="resource/folder" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:mimeType="vnd.android.document/directory" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:mimeType="inode/directory" />
-        </intent>
-    </queries>
-
     <application
         android:name=".BeamApplication"
         android:allowBackup="false"

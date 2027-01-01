@@ -46,8 +46,6 @@ data class SettingsState(
     val offerSendAgain: Boolean = true,
     /** Cancel and Decline buttons on the progress and offer notifications. */
     val notificationActions: Boolean = true,
-    /** Which file browser the Open Beam folder button uses. See [FileBrowsers]. */
-    val fileBrowser: String = FileBrowsers.AUTO,
     val deviceName: String = Build.MODEL ?: "Android phone",
     /** Wi-Fi Direct is the preferred radio; switching it off leaves Nearby as the only one. */
     val wifiDirectEnabled: Boolean = true,
@@ -56,14 +54,6 @@ data class SettingsState(
     /** Debug builds only; the Dev screen routes beams through FakeTransport when true. */
     val simulationEnabled: Boolean = false,
 )
-
-/** File browsers the Open Beam folder button can use. [AUTO] tries each one in turn. */
-object FileBrowsers {
-    const val AUTO = "auto"
-    const val MATERIAL_FILES = "me.zhanghai.android.files"
-    const val FILES_BY_GOOGLE = "com.google.android.apps.nbu.files"
-    const val SAMSUNG_MY_FILES = "com.sec.android.app.myfiles"
-}
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "beam_settings")
 
@@ -84,7 +74,6 @@ class BeamSettings(context: Context) {
             showTransferDetails = prefs[Keys.showTransferDetails] ?: false,
             offerSendAgain = prefs[Keys.offerSendAgain] ?: true,
             notificationActions = prefs[Keys.notificationActions] ?: true,
-            fileBrowser = prefs[Keys.fileBrowser]?.takeIf { it.isNotBlank() } ?: FileBrowsers.AUTO,
             deviceName = prefs[Keys.deviceName]?.takeIf { it.isNotBlank() } ?: (Build.MODEL ?: "Android phone"),
             wifiDirectEnabled = prefs[Keys.wifiDirect] ?: true,
             nearbyEnabled = prefs[Keys.nearby] ?: true,
@@ -121,8 +110,6 @@ class BeamSettings(context: Context) {
 
     suspend fun setNotificationActions(enabled: Boolean) = edit { it[Keys.notificationActions] = enabled }
 
-    suspend fun setFileBrowser(packageName: String) = edit { it[Keys.fileBrowser] = packageName }
-
     suspend fun setSimulationEnabled(enabled: Boolean) = edit { it[Keys.simulation] = enabled }
 
     /*
@@ -157,7 +144,6 @@ class BeamSettings(context: Context) {
         val receiving = booleanPreferencesKey("receiving_enabled")
         val deviceName = stringPreferencesKey("device_name")
         val simulation = booleanPreferencesKey("simulation_enabled")
-        val fileBrowser = stringPreferencesKey("file_browser")
         val screenOffReceiving = booleanPreferencesKey("screen_off_receiving")
         val trusted = stringSetPreferencesKey("trusted_devices")
         val qrOnlyMode = booleanPreferencesKey("qr_only_mode")
