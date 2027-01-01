@@ -20,6 +20,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** The folder under Downloads, Pictures, Music or Movies where received files are saved. */
+internal const val BEAM_FOLDER_NAME = "Beam"
+
 /** Reads outgoing bytes out of whatever the share sheet handed us. */
 class AndroidPayloadSource(context: Context) : PayloadSource {
 
@@ -174,10 +177,10 @@ class AndroidPayloadSink(
     }
 
     private fun relativePathFor(mimeType: String): String = when {
-        mimeType.startsWith("image/") -> "${Environment.DIRECTORY_PICTURES}/Beam"
-        mimeType.startsWith("video/") -> "${Environment.DIRECTORY_MOVIES}/Beam"
-        mimeType.startsWith("audio/") -> "${Environment.DIRECTORY_MUSIC}/Beam"
-        else -> "${Environment.DIRECTORY_DOWNLOADS}/Beam"
+        mimeType.startsWith("image/") -> "${Environment.DIRECTORY_PICTURES}/$BEAM_FOLDER_NAME"
+        mimeType.startsWith("video/") -> "${Environment.DIRECTORY_MOVIES}/$BEAM_FOLDER_NAME"
+        mimeType.startsWith("audio/") -> "${Environment.DIRECTORY_MUSIC}/$BEAM_FOLDER_NAME"
+        else -> "${Environment.DIRECTORY_DOWNLOADS}/$BEAM_FOLDER_NAME"
     }
 
     private open inner class AndroidDestination(

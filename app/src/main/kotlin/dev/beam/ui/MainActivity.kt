@@ -3,6 +3,7 @@ package dev.beam.ui
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.foundation.combinedClickable
 import kotlinx.coroutines.withContext
+import dev.beam.BEAM_FOLDER_NAME
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.material.icons.filled.ContentCopy
 import dev.beam.QrPolicy
@@ -671,7 +672,7 @@ private val knownFileBrowsers = listOf(
 private fun Context.openBeamFolder() {
     val authority = "com.android.externalstorage.documents"
     val downloads = android.os.Environment.DIRECTORY_DOWNLOADS
-    val beamFolder = android.provider.DocumentsContract.buildDocumentUri(authority, "primary:$downloads/Beam")
+    val beamFolder = android.provider.DocumentsContract.buildDocumentUri(authority, "primary:$downloads/$BEAM_FOLDER_NAME")
     val types = listOf("resource/folder", "inode/directory", android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
 
     fun view(type: String, package_: String? = null): Intent =
@@ -680,7 +681,17 @@ private fun Context.openBeamFolder() {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             .also { if (package_ != null) it.setPackage(package_) }
 
-    val candidates = knownFileBrowsers.flatMap { pkg -> types.map { view(it, pkg) } } +
+    // Samsung My Files takes a plain path, not a URI, through its own action. It goes first so
+    // that a Samsung phone opens the folder itself rather than the app's main screen.
+    val folderPath = java.io.File(
+        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+        BEAM_FOLDER_NAME,
+    ).path
+    val samsungMyFiles = Intent("samsung.myfiles.intent.action.LAUNCH_MY_FILES")
+        .setPackage("com.sec.android.app.myfiles")
+        .putExtra("samsung.myfiles.intent.extra.START_PATH", folderPath)
+
+    val candidates = listOf(samsungMyFiles) + knownFileBrowsers.flatMap { pkg -> types.map { view(it, pkg) } } +
         types.map { view(it) }
     val viewer = candidates.firstOrNull {
         packageManager.resolveActivity(it, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) != null
