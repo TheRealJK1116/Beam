@@ -655,22 +655,34 @@ private suspend fun Context.copyReceivedText(record: TransferRecord) {
     Toast.makeText(this, getString(R.string.received_copied), Toast.LENGTH_SHORT).show()
 }
 
+/** File browsers Beam hands a folder to, tried in this order before any generic viewer. */
+private val knownFileBrowsers = listOf(
+    "me.zhanghai.android.files",          // Material Files
+    "com.google.android.apps.nbu.files",  // Files by Google
+    "com.sec.android.app.myfiles",        // Samsung My Files
+)
+
 /**
- * Opens Download/Beam in a file manager. Some phones show their own "cannot open" message without
- * raising an error, so each viewer is checked with resolveActivity before it is started. If no
- * file manager will take the folder, the system folder picker opens on it instead.
+ * Opens Download/Beam in a file browser. Each known browser is asked by package first, then any
+ * app that declares a folder viewer. Each candidate is checked with resolveActivity, because some
+ * phones show their own "cannot open" message without raising an error. If none will take the
+ * folder, the system folder picker opens on it instead.
  */
 private fun Context.openBeamFolder() {
     val authority = "com.android.externalstorage.documents"
     val downloads = android.os.Environment.DIRECTORY_DOWNLOADS
     val beamFolder = android.provider.DocumentsContract.buildDocumentUri(authority, "primary:$downloads/Beam")
-    val viewers = listOf("resource/folder", "inode/directory", android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
-        .map { type ->
-            Intent(Intent.ACTION_VIEW)
-                .setDataAndType(beamFolder, type)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-    val viewer = viewers.firstOrNull {
+    val types = listOf("resource/folder", "inode/directory", android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
+
+    fun view(type: String, package_: String? = null): Intent =
+        Intent(Intent.ACTION_VIEW)
+            .setDataAndType(beamFolder, type)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .also { if (package_ != null) it.setPackage(package_) }
+
+    val candidates = knownFileBrowsers.flatMap { pkg -> types.map { view(it, pkg) } } +
+        types.map { view(it) }
+    val viewer = candidates.firstOrNull {
         packageManager.resolveActivity(it, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) != null
     }
     if (viewer != null && runCatching { startActivity(viewer) }.isSuccess) return
