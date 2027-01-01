@@ -656,29 +656,34 @@ private suspend fun Context.copyReceivedText(record: TransferRecord) {
 }
 
 /**
- * Opens Downloads/Beam in the file manager. File managers disagree on the type they take for a
- * folder, so each common form is tried in turn, then the Downloads folder itself.
+ * Opens Downloads/Beam in a file manager. Some phones show their own "cannot open" message
+ * without raising an error, so each viewer is checked with resolveActivity before it is started.
+ * If none will take the folder, the system folder picker opens on it instead.
  */
 private fun Context.openBeamFolder() {
     val authority = "com.android.externalstorage.documents"
     val downloads = android.os.Environment.DIRECTORY_DOWNLOADS
     val beamFolder = android.provider.DocumentsContract.buildDocumentUri(authority, "primary:$downloads/Beam")
     val downloadsFolder = android.provider.DocumentsContract.buildDocumentUri(authority, "primary:$downloads")
-    val attempts = listOf(
+    val viewers = listOf(
         beamFolder to "resource/folder",
         beamFolder to android.provider.DocumentsContract.Document.MIME_TYPE_DIR,
         downloadsFolder to "resource/folder",
-    )
-    val opened = attempts.any { (uri, type) ->
-        runCatching {
-            startActivity(
-                Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri, type)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            )
-        }.isSuccess
+    ).map { (uri, type) ->
+        Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, type)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    if (!opened) Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show()
+    val viewer = viewers.firstOrNull {
+        packageManager.resolveActivity(it, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) != null
+    }
+    if (viewer != null && runCatching { startActivity(viewer) }.isSuccess) return
+
+    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, beamFolder)
+    if (runCatching { startActivity(picker) }.isSuccess) return
+
+    Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show()
 }
 
 private fun Context.openReceived(record: TransferRecord) {

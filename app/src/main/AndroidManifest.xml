@@ -137,6 +137,18 @@
         android:name="android.hardware.nfc"
         android:required="false" />
 
+    <!-- So Beam can tell whether a file manager will open its folder (Android 11+ hides apps otherwise). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="resource/folder" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="vnd.android.document/directory" />
+        </intent>
+    </queries>
+
     <application
         android:name=".BeamApplication"
         android:allowBackup="false"
