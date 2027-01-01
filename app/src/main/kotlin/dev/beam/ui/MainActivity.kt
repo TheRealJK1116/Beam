@@ -551,7 +551,15 @@ private fun ReceivedScreen(container: BeamContainer, onBack: () -> Unit, onOpenC
                     }
                 },
                 actions = {
-                    IconButton(onClick = { context.openBeamFolder() }) {
+                    IconButton(onClick = {
+                        scope.launch {
+                            // Beam creates Download/Beam only when it saves a received file.
+                            val saved = container.database.transfers().all().any {
+                                !it.outgoing && it.succeeded && it.primaryUri != null
+                            }
+                            context.openBeamFolder(saved)
+                        }
+                    }) {
                         Icon(Icons.Default.FolderOpen, stringResource(R.string.received_open_folder))
                     }
                     if (showCode) {
@@ -656,31 +664,33 @@ private suspend fun Context.copyReceivedText(record: TransferRecord) {
 }
 
 /**
- * Opens Downloads/Beam in a file manager. Some phones show their own "cannot open" message
- * without raising an error, so each viewer is checked with resolveActivity before it is started.
- * If none will take the folder, the system folder picker opens on it instead.
+ * Opens Download/Beam in a file manager, or Downloads itself when nothing has been saved to Beam
+ * yet (the folder is created on the first save). Some phones show their own "cannot open"
+ * message without raising an error, so each viewer is checked with resolveActivity before it is
+ * started. If none will take the folder, the system folder picker opens on it instead.
  */
-private fun Context.openBeamFolder() {
+private fun Context.openBeamFolder(beamFolderExists: Boolean) {
     val authority = "com.android.externalstorage.documents"
     val downloads = android.os.Environment.DIRECTORY_DOWNLOADS
     val beamFolder = android.provider.DocumentsContract.buildDocumentUri(authority, "primary:$downloads/Beam")
     val downloadsFolder = android.provider.DocumentsContract.buildDocumentUri(authority, "primary:$downloads")
-    val viewers = listOf(
-        beamFolder to "resource/folder",
-        beamFolder to android.provider.DocumentsContract.Document.MIME_TYPE_DIR,
-        downloadsFolder to "resource/folder",
-    ).map { (uri, type) ->
-        Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, type)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val target = if (beamFolderExists) beamFolder else downloadsFolder
+    if (!beamFolderExists) {
+        Toast.makeText(this, getString(R.string.received_folder_not_yet), Toast.LENGTH_LONG).show()
     }
+    val viewers = listOf("resource/folder", "inode/directory", android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
+        .map { type ->
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(target, type)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
     val viewer = viewers.firstOrNull {
         packageManager.resolveActivity(it, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) != null
     }
     if (viewer != null && runCatching { startActivity(viewer) }.isSuccess) return
 
     val picker = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-        .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, beamFolder)
+        .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, target)
     if (runCatching { startActivity(picker) }.isSuccess) return
 
     Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show()

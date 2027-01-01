@@ -193,4 +193,5 @@
     <string name="setting_haptics_sub">A short buzz when phones meet, and a firmer one when a beam finishes</string>
     <string name="setting_notification_actions">Cancel and Decline buttons</string>
     <string name="setting_notification_actions_sub">Show the buttons on progress and offer notifications</string>
+    <string name="received_folder_not_yet">Nothing has been saved to Download/Beam yet, so Downloads is opening.</string>
 </resources>
