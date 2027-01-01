@@ -4,6 +4,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.foundation.combinedClickable
 import kotlinx.coroutines.withContext
 import dev.beam.BEAM_FOLDER_NAME
+import dev.beam.data.settings.FileBrowsers
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.material.icons.filled.ContentCopy
 import dev.beam.QrPolicy
@@ -552,7 +553,7 @@ private fun ReceivedScreen(container: BeamContainer, onBack: () -> Unit, onOpenC
                     }
                 },
                 actions = {
-                    IconButton(onClick = { context.openBeamFolder() }) {
+                    IconButton(onClick = { context.openBeamFolder(settings.fileBrowser) }) {
                         Icon(Icons.Default.FolderOpen, stringResource(R.string.received_open_folder))
                     }
                     if (showCode) {
@@ -658,9 +659,9 @@ private suspend fun Context.copyReceivedText(record: TransferRecord) {
 
 /** File browsers Beam hands a folder to, tried in this order before any generic viewer. */
 private val knownFileBrowsers = listOf(
-    "me.zhanghai.android.files",          // Material Files
-    "com.google.android.apps.nbu.files",  // Files by Google
-    "com.sec.android.app.myfiles",        // Samsung My Files
+    FileBrowsers.MATERIAL_FILES,
+    FileBrowsers.FILES_BY_GOOGLE,
+    FileBrowsers.SAMSUNG_MY_FILES,
 )
 
 /**
@@ -669,7 +670,7 @@ private val knownFileBrowsers = listOf(
  * phones show their own "cannot open" message without raising an error. If none will take the
  * folder, the system folder picker opens on it instead.
  */
-private fun Context.openBeamFolder() {
+private fun Context.openBeamFolder(chosenBrowser: String) {
     val authority = "com.android.externalstorage.documents"
     val downloads = android.os.Environment.DIRECTORY_DOWNLOADS
     val beamFolder = android.provider.DocumentsContract.buildDocumentUri(authority, "primary:$downloads/$BEAM_FOLDER_NAME")
@@ -691,8 +692,14 @@ private fun Context.openBeamFolder() {
         .setPackage("com.sec.android.app.myfiles")
         .putExtra("samsung.myfiles.intent.extra.START_PATH", folderPath)
 
-    val candidates = listOf(samsungMyFiles) + knownFileBrowsers.flatMap { pkg -> types.map { view(it, pkg) } } +
-        types.map { view(it) }
+    // A browser picked in Settings is the only one tried. On Automatic, every known browser is,
+    // and then any app that declares a folder viewer.
+    val chosen = chosenBrowser.takeIf { it != FileBrowsers.AUTO }
+    val candidates = buildList {
+        if (chosen == null || chosen == FileBrowsers.SAMSUNG_MY_FILES) add(samsungMyFiles)
+        addAll((chosen?.let { listOf(it) } ?: knownFileBrowsers).flatMap { pkg -> types.map { view(it, pkg) } })
+        if (chosen == null) addAll(types.map { view(it) })
+    }
     val viewer = candidates.firstOrNull {
         packageManager.resolveActivity(it, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) != null
     }

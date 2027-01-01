@@ -156,6 +156,12 @@
     <string name="setting_camera_off">Not allowed. Scanning needs the camera.</string>
     <string name="send_scan_title">Scan a code to beam</string>
     <string name="setting_trusted">Trusted devices</string>
+    <string name="setting_file_browser">Folder button opens</string>
+    <string name="setting_file_browser_sub">The file browser used by Open the Beam folder on the Received screen</string>
+    <string name="file_browser_auto">Automatic</string>
+    <string name="file_browser_material_files">Material Files</string>
+    <string name="file_browser_files_by_google">Files by Google</string>
+    <string name="file_browser_samsung_my_files">Samsung My Files</string>
     <string name="table_device">Device</string>
     <string name="table_auto_accept">Auto-accept</string>
     <string name="setting_screen_off_receiving_qr_sub">Not used in QR-only mode, which does not accept taps</string>
