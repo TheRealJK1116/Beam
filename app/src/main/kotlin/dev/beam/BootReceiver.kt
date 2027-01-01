@@ -23,8 +23,19 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         // Touching the container is the warm-up; Application.onCreate has already run by now.
-        (context.applicationContext as? BeamApplication)?.container?.let { container ->
-            container.scope.launch { container.refreshTransportAvailability() }
+        // goAsync keeps the receiver alive until the refresh finishes; a bare launch would not.
+        val pending = goAsync()
+        val container = (context.applicationContext as? BeamApplication)?.container
+        if (container == null) {
+            pending.finish()
+            return
+        }
+        container.scope.launch {
+            try {
+                container.refreshTransportAvailability()
+            } finally {
+                pending.finish()
+            }
         }
     }
 }

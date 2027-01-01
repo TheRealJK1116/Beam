@@ -82,6 +82,7 @@ import androidx.navigation.compose.rememberNavController
 import dev.beam.BeamApplication
 import dev.beam.BeamContainer
 import dev.beam.BeamDebug
+import dev.beam.BeamDebug
 import dev.beam.BeamPermissions
 import dev.beam.R
 import dev.beam.ReceivedFile
@@ -151,11 +152,14 @@ class MainActivity : ComponentActivity() {
                             onOpenDev = { navController.navigate("dev") },
                         )
                     }
-                    composable("dev") {
-                        DevScreen(
-                            container = container,
-                            onBack = { navController.popBackStack() },
-                        )
+                    // Release builds have no simulator, so the route is not registered there at all.
+                    if (BeamDebug.IS_SIMULATION_AVAILABLE) {
+                        composable("dev") {
+                            DevScreen(
+                                container = container,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
                     }
                 }
             }

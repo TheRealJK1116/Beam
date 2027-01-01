@@ -9,7 +9,7 @@ point. The branch was never built or run in the sandbox, so step 0 is a real bui
 - [ ] `./gradlew checkTransportBoundary` passes (now forbids all `com.google.android.gms` outside `:transport:nearby`)
 - [ ] `./gradlew compileReleaseKotlin` passes (release variant; debug-only stubs must not leak)
 - [ ] `./gradlew lint` has no new errors
-- [ ] `./gradlew assembleRelease` produces a signed-or-unsigned APK; `versionName` is `1.0.0-rc8`, `versionCode` 7
+- [ ] `./gradlew assembleRelease` produces a signed-or-unsigned APK; `versionName` is `1.0.0`, `versionCode` 12
 
 ## 1. New automated tests to write
 
@@ -125,7 +125,7 @@ Use two phones. Record the Android version and whether NFC is on for each run.
 ### Settings and About
 - [ ] Wi-Fi Direct and Nearby switches: turning the last one off is refused
 - [ ] Nearby switched off: beams use Wi-Fi Direct only
-- [ ] About shows 1.0.0-rc8 and the licence; the developer section is absent in release builds
+- [ ] About shows 1.0.0 and the licence; the developer section is absent in release builds
 - [ ] The README claims match the app (QR fallback, settings, features)
 
 ### Permissions and radios

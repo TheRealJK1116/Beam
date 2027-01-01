@@ -43,7 +43,7 @@ data class PayloadManifest(
                 // slashes, so a relativePath of "." with a backslash-laden name passed
                 // straight through the one function whose job is to make this safe.
                 .ifBlank {
-                    name.substringAfterLast('/').substringAfterLast('\\').ifBlank { "beam_file" }
+                    name.substringAfterLast('/').substringAfterLast('\\').trim().takeUnless { it.isEmpty() || it == "." || it == ".." } ?: "beam_file"
                 }
 
         private companion object {

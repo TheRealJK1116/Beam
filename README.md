@@ -2,15 +2,17 @@
 
 Touch two phones together and the thing on one of them lands on the other.
 
-Version 1.0.0-rc8 (versionCode 7).
+Version 1.0.0 (versionCode 12).
 
 Samsung S Beam and Android Beam are gone — NDEF push was deprecated in Android 10 and removed
 in 14 — so Beam rebuilds that interaction out of the primitives that still exist: **NFC Host
 Card Emulation** for the tap, **Wi-Fi Direct** for the bytes. No internet, no account, no cloud,
-no analytics, and no Bluetooth pairing.
+no analytics. The Wi-Fi Direct path shows no pairing dialog and uses no Bluetooth.
 
-Nearby Connections is kept as a fallback for phones where Wi-Fi Direct cannot run. That path
-needs Google Play Services and can show a Bluetooth pairing prompt, which Wi-Fi Direct never does.
+Nearby Connections is kept as a fallback for phones where Wi-Fi Direct cannot run. It is a deliberate
+exception to the project rule against Google Play Services: it needs Play Services, and it can show a
+Bluetooth pairing prompt, which Wi-Fi Direct never does. The app requests Nearby's Bluetooth
+permissions on every phone, so the fallback can run whichever radio is used.
 
 Phones without NFC, or with NFC switched off, use the QR fallback: the receiver shows a code and
 the sender scans it. The code carries the same session as a tap.
@@ -25,8 +27,8 @@ the sender scans it. The code carries the same session as a tap.
     |  --- GET_SESSION ---------------->  |   mint single-use token, start advertising
     |  <-- token (nonce, secret, …) ----  |
     |                                    |
-    |  ...discover endpoint "beam:<nonce>"...
-    |  --- AUTH(proof ‖ id) ----------->  |   proof = HMAC(secret, nonce ‖ connection digits)
+    |  ...discover the receiver: a Nearby endpoint or a Wi-Fi Direct group...
+    |  --- AUTH(proof ‖ id) ----------->  |   proof = HMAC(secret, nonce ‖ auth context)
     |  <-- AUTH_OK --------------------   |
     |  --- MANIFEST ------------------>   |   "photo.jpg, 2.4 MB"
     |  <-- ACCEPT ---------------------   |   the user's answer
@@ -38,9 +40,10 @@ The receiver is the one that publishes the connection details, and the sender ne
 The tap is what starts advertising, and it stops 30 seconds later — nothing is broadcast while
 Beam sits idle.
 
-The secret only ever crosses the ~1 cm NFC gap, and the proof is bound to the specific Nearby
-connection's authentication digits, so a device that merely saw the advertisement cannot
-connect, and a proof captured off the air cannot be replayed into another connection.
+The secret only crosses the ~1 cm NFC gap. Both backends use it to make the proof, so a device that
+merely saw the advertisement cannot connect. On Nearby the proof is also bound to that connection's
+authentication digits. On Wi-Fi Direct it is bound to the advertised name, and the bytes travel inside
+a WPA2 group whose key is derived from the secret, so the proof is protected by that link.
 
 ## Modules
 
@@ -83,7 +86,10 @@ Settings → **Receiving** holds:
   service must answer on a locked phone for the setting to decide.
 - **Trusted devices**: a table of the devices you have beamed with, each with an auto-accept
   switch. Auto-accept is off for every device until you turn it on. A trusted device is accepted
-  without a prompt only if it has also completed a beam before. Clearing history clears trust.
+  without a prompt only if it has also completed a beam before. Clearing history clears trust. Trust
+  rests on the device ID the sender reports: the tap proves the sender tapped this phone, not which
+  phone it is, so a tapper who claims a trusted ID is accepted without a prompt. This is a known
+  limitation of 1.0.0.
 
 Settings → **Device** holds the name, permission and battery status, and notifications.
 Settings also exports history as CSV and clears it, and **About** shows the version and licence.
@@ -128,22 +134,22 @@ Debug builds only, under Settings → Developer:
   forged proof of tap, a link that dies at 50%, and a receiver that never appears. Each runs the
   real session protocol over `FakeTransport` with both ends in-process.
 
-The release variant of `BeamDebug` depends on none of it, so a shipping APK contains no
-simulator (verified: no `FakeTransport` in the release dex).
+The release variant of `BeamDebug` is a stub that depends on none of it. `:transport:fake` is a
+debug-only dependency, so a release build contains no simulator.
 
 ## Status
 
 Working on hardware, between a Nothing A069 and a Pixel 6, both Android 17. The results below
 were measured on earlier builds. The QR fallback, the trusted-devices table, the screen-off and
-locked-phone setting, and the rc7 and rc8 features have not been tested on hardware yet.
+locked-phone setting, and the features added after those builds have not been tested on hardware yet.
 
 Verified end to end:
 
 - **A closed phone receives.** Beam swiped away from recents still answers a tap: the platform
   binds its HCE service, which mints a session and starts the transfer. No app open, no
   account, no internet.
-- **No pairing dialog, no Play Services, no Bluetooth.** Wi-Fi Direct wins the transport race;
-  both phones derive the same group credentials from the tap.
+- **No pairing dialog on the Wi-Fi Direct path.** Wi-Fi Direct wins the transport race when it
+  works; both phones derive the same group credentials from the tap.
 - **Tap to done in about 5 seconds** for a small payload, of which roughly 2 are the human
   reading the confirmation. A 2.7 MB photo moved in 0.4 s once connected.
 - **Byte-exact delivery**, checked on disk rather than trusted from the sender's report.
@@ -162,8 +168,8 @@ Verified end to end:
 - **`INTERNET` is required for Wi-Fi Direct.** Android gates the `socket()` syscall behind it,
   so a link-local socket on a group with no route off the device still needs it. Without it:
   `EPERM`.
-- **Nearby Connections always uses Bluetooth for its control channel**, under every strategy, so
-  the pairing dialog cannot be avoided while Nearby carries the beam. This is what motivated
+- **Nearby Connections used Bluetooth for its control channel in every strategy we tried**, so a
+  pairing dialog could not be avoided while Nearby carried the beam. This is what motivated
   finishing Wi-Fi Direct.
 - **A socket write is not a delivery.** The sender initially reported success after 222 ms,
   having only filled its local send buffer, then closed the connection and truncated the
@@ -198,10 +204,11 @@ stops advertising and reports that nobody came.
 - Locked-phone receive has not been verified on hardware. The service answers on a locked phone
   (`requireDeviceUnlock="false"`), and the screen-off setting decides whether a tap is accepted.
   The accept prompt still needs an answer before anything is written.
-- The QR fallback and the rc7 and rc8 features (send again, copy, history filter, the code refresh) have
-  not been tested on a device.
+- The QR fallback, and send again, copy, history filter and the code refresh, have not been tested
+  on a device.
 - Received notes and links are saved as `.txt` files in `Downloads/Beam`, which the history
   opens. A web link opens in the browser only when tapped in history.
+- Trust is based on a device ID the sender reports. See Settings.
 - Group formation dominates the latency and has not been optimised.
 - The Nearby backend's connection handling has no automated coverage; only the frame protocol,
   identity encoding and error mapping do.
