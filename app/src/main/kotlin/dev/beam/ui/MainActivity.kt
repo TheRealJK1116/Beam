@@ -655,17 +655,30 @@ private suspend fun Context.copyReceivedText(record: TransferRecord) {
     Toast.makeText(this, getString(R.string.received_copied), Toast.LENGTH_SHORT).show()
 }
 
-/** Opens Downloads/Beam in the file manager. Other kinds of file go to their own Beam folders. */
+/**
+ * Opens Downloads/Beam in the file manager. File managers disagree on the type they take for a
+ * folder, so each common form is tried in turn, then the Downloads folder itself.
+ */
 private fun Context.openBeamFolder() {
-    val folder = android.provider.DocumentsContract.buildDocumentUri(
-        "com.android.externalstorage.documents",
-        "primary:${android.os.Environment.DIRECTORY_DOWNLOADS}/Beam",
+    val authority = "com.android.externalstorage.documents"
+    val downloads = android.os.Environment.DIRECTORY_DOWNLOADS
+    val beamFolder = android.provider.DocumentsContract.buildDocumentUri(authority, "primary:$downloads/Beam")
+    val downloadsFolder = android.provider.DocumentsContract.buildDocumentUri(authority, "primary:$downloads")
+    val attempts = listOf(
+        beamFolder to "resource/folder",
+        beamFolder to android.provider.DocumentsContract.Document.MIME_TYPE_DIR,
+        downloadsFolder to "resource/folder",
     )
-    val intent = Intent(Intent.ACTION_VIEW)
-        .setDataAndType(folder, android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    runCatching { startActivity(intent) }
-        .onFailure { Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show() }
+    val opened = attempts.any { (uri, type) ->
+        runCatching {
+            startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, type)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            )
+        }.isSuccess
+    }
+    if (!opened) Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show()
 }
 
 private fun Context.openReceived(record: TransferRecord) {
