@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Beam bolt on its own, enlarged. Quick Settings tints it to match the tile state. -->
+<!-- The Beam bolt on its own, at the logo's proportions with rounded corners. Quick Settings tints it to match the tile state. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -7,5 +7,8 @@
     android:viewportHeight="24">
     <path
         android:fillColor="#FF000000"
-        android:pathData="M16.14,0.41 L7.86,12.83 L12.83,12.83 L11.17,23.59 L19.45,11.17 L14.48,11.17 Z" />
+        android:pathData="M14.40,0.80 L6.40,12.80 L11.20,12.80 L9.60,23.20 L17.60,11.20 L12.80,11.20 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="0.84"
+        android:strokeLineJoin="round" />
 </vector>
