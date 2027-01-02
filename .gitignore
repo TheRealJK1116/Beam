@@ -14,3 +14,6 @@ captures/
 # Signing material: never commit these.
 keystore.properties
 *.jks
+
+# Preliminary design and logo previews. Not release source.
+design/previews/

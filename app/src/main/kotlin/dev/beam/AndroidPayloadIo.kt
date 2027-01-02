@@ -16,6 +16,12 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** The folder under Downloads, Pictures, Music or Movies where received files are saved. */
+internal const val BEAM_FOLDER_NAME = "Beam"
 
 /** Reads outgoing bytes out of whatever the share sheet handed us. */
 class AndroidPayloadSource(context: Context) : PayloadSource {
@@ -63,23 +69,6 @@ class AndroidPayloadSink(
      */
     private fun String.identifiesAPeer(): Boolean =
         isNotBlank() && this != "pending" && this != "unverified" && this != "unknown"
-
-    override suspend fun heldBytes(entry: PayloadManifest.Entry, peerStableId: String): Long =
-        withContext(Dispatchers.IO) {
-            if (!peerStableId.identifiesAPeer()) return@withContext 0L
-            val record = partials().find(keyFor(entry, peerStableId)) ?: return@withContext 0L
-
-            // Trust the file, not the bookkeeping: the row could outlive the bytes if the user
-            // cleared storage, and resuming from a length that is not there would corrupt the
-            // file in a way the digest would only catch at the very end.
-            val actual = runCatching { lengthOf(Uri.parse(record.uri)) }.getOrNull()
-            if (actual == null || actual <= 0L || actual != record.bytesWritten) {
-                forget(record)
-                0L
-            } else {
-                actual
-            }
-        }
 
     override suspend fun resume(entry: PayloadManifest.Entry, peerStableId: String): PayloadSink.Resumed? =
         withContext(Dispatchers.IO) {
@@ -148,7 +137,37 @@ class AndroidPayloadSink(
             )
     }
 
-    override suspend fun acceptText(manifest: PayloadManifest, text: String): String = text
+    /**
+     * Saves a received note or link as a plain-text file in the Beam folder.
+     *
+     * Text used to be handed back as a bare string and dropped, while the receive screen said
+     * the beam was saved to the Beam folder. A file keeps it, makes the history row openable,
+     * and needs no database migration. The file is published at once: a note is one small
+     * write, so there is no half-written state to hide.
+     */
+    override suspend fun acceptText(manifest: PayloadManifest, text: String): String =
+        withContext(Dispatchers.IO) {
+            val label = if (manifest.kind == PayloadManifest.Kind.URL) "link" else "note"
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "Beam $label $stamp.txt")
+                put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePathFor("text/plain"))
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Could not create a file for the $label")
+            try {
+                val out = resolver.openOutputStream(uri)
+                    ?: throw IOException("Could not write the $label")
+                out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            } catch (e: Exception) {
+                runCatching { resolver.delete(uri, null, null) }
+                throw e
+            }
+            uri.toString()
+        }
 
     private fun collectionFor(mimeType: String): Uri = when {
         mimeType.startsWith("image/") -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
@@ -158,10 +177,10 @@ class AndroidPayloadSink(
     }
 
     private fun relativePathFor(mimeType: String): String = when {
-        mimeType.startsWith("image/") -> "${Environment.DIRECTORY_PICTURES}/Beam"
-        mimeType.startsWith("video/") -> "${Environment.DIRECTORY_MOVIES}/Beam"
-        mimeType.startsWith("audio/") -> "${Environment.DIRECTORY_MUSIC}/Beam"
-        else -> "${Environment.DIRECTORY_DOWNLOADS}/Beam"
+        mimeType.startsWith("image/") -> "${Environment.DIRECTORY_PICTURES}/$BEAM_FOLDER_NAME"
+        mimeType.startsWith("video/") -> "${Environment.DIRECTORY_MOVIES}/$BEAM_FOLDER_NAME"
+        mimeType.startsWith("audio/") -> "${Environment.DIRECTORY_MUSIC}/$BEAM_FOLDER_NAME"
+        else -> "${Environment.DIRECTORY_DOWNLOADS}/$BEAM_FOLDER_NAME"
     }
 
     private open inner class AndroidDestination(

@@ -30,15 +30,6 @@ interface PayloadSink {
      */
     suspend fun create(entry: PayloadManifest.Entry, peerStableId: String = ""): Destination
 
-    /**
-     * How much of [entry] is already on disk from an interrupted attempt by [peerStableId],
-     * or zero if there is nothing to resume.
-     *
-     * Keyed by the peer as well as the file so that two devices sending a file with the same
-     * name and size cannot be confused for one another mid-transfer.
-     */
-    suspend fun heldBytes(entry: PayloadManifest.Entry, peerStableId: String): Long = 0L
-
     /** Reopens a partial for appending. Null when there is nothing held. */
     suspend fun resume(entry: PayloadManifest.Entry, peerStableId: String): Resumed? = null
 

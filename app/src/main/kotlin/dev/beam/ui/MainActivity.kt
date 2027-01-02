@@ -1,5 +1,14 @@
 package dev.beam.ui
 
+import androidx.compose.foundation.combinedClickable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.material.icons.filled.ContentCopy
+import dev.beam.QrPolicy
+import dev.beam.CodeShortcut
+import dev.beam.BeamRadios
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.lifecycleScope
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,6 +35,9 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CallMade
 import androidx.compose.material.icons.filled.CallReceived
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.TextFields
@@ -73,6 +85,7 @@ import dev.beam.BeamDebug
 import dev.beam.BeamPermissions
 import dev.beam.R
 import dev.beam.ReceivedFile
+import dev.beam.core.model.PayloadManifest
 import dev.beam.data.history.TransferRecord
 import dev.beam.ui.theme.BeamTheme
 import kotlinx.coroutines.flow.map
@@ -91,6 +104,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch {
+            val settings = container.settings.state.first()
+            CodeShortcut.sync(
+                this@MainActivity,
+                QrPolicy.qrOnly(settings.qrOnlyMode, BeamRadios.hasNfc(this@MainActivity)) || settings.codeShortcut,
+            )
+        }
 
         setContent {
             BeamTheme {
@@ -113,6 +133,15 @@ class MainActivity : ComponentActivity() {
                             container = container,
                             permissions = permissions,
                             onOpenSettings = { navController.navigate("settings") },
+                            onOpenReceived = { navController.navigate("received") },
+                            onOpenCode = { this@MainActivity.startActivity(Intent(this@MainActivity, CodeActivity::class.java)) },
+                        )
+                    }
+                    composable("received") {
+                        ReceivedScreen(
+                            container = container,
+                            onBack = { navController.popBackStack() },
+                            onOpenCode = { this@MainActivity.startActivity(Intent(this@MainActivity, CodeActivity::class.java)) },
                         )
                     }
                     composable("settings") {
@@ -122,11 +151,14 @@ class MainActivity : ComponentActivity() {
                             onOpenDev = { navController.navigate("dev") },
                         )
                     }
-                    composable("dev") {
-                        DevScreen(
-                            container = container,
-                            onBack = { navController.popBackStack() },
-                        )
+                    // Release builds have no simulator, so the route is not registered there at all.
+                    if (BeamDebug.IS_SIMULATION_AVAILABLE) {
+                        composable("dev") {
+                            DevScreen(
+                                container = container,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
                     }
                 }
             }
@@ -144,15 +176,23 @@ private fun HomeScreen(
     container: BeamContainer,
     permissions: PermissionUiState,
     onOpenSettings: () -> Unit,
+    onOpenReceived: () -> Unit,
+    onOpenCode: () -> Unit,
 ) {
     val history by remember { container.database.transfers().recent() }
         .collectAsState(initial = emptyList())
     val context = LocalContext.current
+    val settings by container.settingsSnapshot.collectAsState()
+    val qrOnly = QrPolicy.qrOnly(settings.qrOnlyMode, BeamRadios.hasNfc(context))
+    val showCode = qrOnly || settings.showCodeButton
 
     // Beam used to be reachable only from the share sheet, which made it both undiscoverable
     // and impossible to start a beam from the app you are looking at.
     var showChooser by remember { mutableStateOf(false) }
     var composingText by remember { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
+    val lastSent by container.lastSent.collectAsState()
+    val scope = rememberCoroutineScope()
 
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -167,6 +207,14 @@ private fun HomeScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
+                    if (showCode) {
+                        IconButton(onClick = onOpenCode) {
+                            Icon(Icons.Default.QrCode, stringResource(R.string.code_open))
+                        }
+                    }
+                    IconButton(onClick = onOpenReceived) {
+                        Icon(Icons.Default.Inbox, stringResource(R.string.received_title))
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Default.Settings, stringResource(R.string.title_settings))
                     }
@@ -213,13 +261,48 @@ private fun HomeScreen(
             item { PermissionBanner(permissions) }
             // After the permission banner: being allowed to beam comes before the switches
             // that beaming then needs.
-            item { RadioBanner() }
+            item { RadioBanner(qrOnly = qrOnly) }
+
+            lastSent?.takeIf { settings.offerSendAgain }?.let { last ->
+                item {
+                    SendAgainCard(last.label) {
+                        context.startActivity(
+                            Intent(context, SendActivity::class.java).putExtra(SEND_AGAIN_EXTRA, true)
+                        )
+                    }
+                }
+            }
 
             if (history.isEmpty()) {
                 item { EmptyHistory(Modifier.height(320.dp)) }
             } else {
-                items(history, key = { it.id }) { record ->
-                    HistoryRow(record, onOpen = { context.openReceived(record) })
+                item { HistoryFilterChips(selected = filter, onSelect = { filter = it }) }
+                val shown = history.filteredBy(filter)
+                if (shown.isEmpty()) {
+                    item {
+                        Text(
+                            stringResource(R.string.history_filter_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                    }
+                }
+                items(shown, key = { it.id }) { record ->
+                    HistoryRow(
+                        record,
+                        onOpen = { context.openReceived(record) },
+                        onDelete = {
+                            scope.launch {
+                                container.database.transfers().delete(record.id)
+                                // Deleting the beam you sent also removes the Send again card.
+                                if (container.coordinator.lastRecordedSend.value == record.id) {
+                                    container.coordinator.lastRecordedSend.value = null
+                                    container.lastSent.value = null
+                                }
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -249,13 +332,51 @@ private fun EmptyHistory(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun HistoryRow(record: TransferRecord, onOpen: () -> Unit) {
+private fun HistoryRow(
+    record: TransferRecord,
+    onOpen: () -> Unit,
+    onShare: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+) {
     // Only a received file that still has somewhere to point can be opened; a sent file
     // belongs to whatever app it came from, and a failed one has nothing behind it.
     val openable = !record.outgoing && record.succeeded && !record.primaryUri.isNullOrBlank()
+    // A note or link is text, so it can go on the clipboard without another app.
+    val copyable = openable &&
+        (record.kind == PayloadManifest.Kind.TEXT.name || record.kind == PayloadManifest.Kind.URL.name)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // A long press asks before removing the row. Only history is changed; the file stays.
+    var confirmDelete by remember { mutableStateOf(false) }
+    val longClick: (() -> Unit)? = if (onDelete != null) ({ confirmDelete = true }) else null
+
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.history_delete_title)) },
+            text = { Text(stringResource(R.string.history_delete_text)) },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onDelete() }) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 
     Card(
-        modifier = if (openable) Modifier.clickable(onClick = onOpen) else Modifier,
+        modifier = if (openable || onDelete != null) {
+            Modifier.combinedClickable(
+                onClick = { if (openable) onOpen() },
+                onLongClick = longClick,
+            )
+        } else {
+            Modifier
+        },
         colors = CardDefaults.cardColors(
             containerColor = if (record.succeeded) {
                 MaterialTheme.colorScheme.surfaceContainer
@@ -275,6 +396,24 @@ private fun HistoryRow(record: TransferRecord, onOpen: () -> Unit) {
                 )
             },
             headlineContent = { Text(record.label) },
+            trailingContent = if (openable && (copyable || onShare != null)) {
+                {
+                    Row {
+                        if (copyable) {
+                            IconButton(onClick = { scope.launch { context.copyReceivedText(record) } }) {
+                                Icon(Icons.Default.ContentCopy, stringResource(R.string.received_copy))
+                            }
+                        }
+                        if (onShare != null) {
+                            IconButton(onClick = onShare) {
+                                Icon(Icons.Default.Share, stringResource(R.string.received_share))
+                            }
+                        }
+                    }
+                }
+            } else {
+                null
+            },
             supportingContent = {
                 val when_ = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
                     .format(Date(record.completedAt))
@@ -380,8 +519,170 @@ private fun Context.startBeam(uris: List<Uri>) {
  * The URI was recorded when the file was committed and has been sitting unused ever since,
  * which meant Beam could tell you something had arrived but not show it to you.
  */
+/** Sends a received file on to another app. Only the file itself is shared, with read access. */
+private fun Context.shareReceived(record: TransferRecord) {
+    val uri = record.primaryUri?.takeIf { it.isNotBlank() }?.let(Uri::parse) ?: return
+    val intent = Intent(Intent.ACTION_SEND)
+        .setType(ReceivedFile.mimeType(contentResolver, uri, record.label))
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { startActivity(Intent.createChooser(intent, null)) }
+        .onFailure { Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show() }
+}
+
+/** Everything this phone has received, newest first, with open and share on each. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReceivedScreen(container: BeamContainer, onBack: () -> Unit, onOpenCode: () -> Unit) {
+    val history by remember { container.database.transfers().recent() }
+        .collectAsState(initial = emptyList())
+    val received = remember(history) { history.filter { !it.outgoing } }
+    val context = LocalContext.current
+    val settings by container.settingsSnapshot.collectAsState()
+    // The same rule as Home: the code is offered in QR-only mode, or when it is switched on.
+    val showCode = QrPolicy.qrOnly(settings.qrOnlyMode, BeamRadios.hasNfc(context)) || settings.showCodeButton
+    val scope = rememberCoroutineScope()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.received_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, stringResource(R.string.action_back))
+                    }
+                },
+                actions = {
+                    if (showCode) {
+                        IconButton(onClick = onOpenCode) {
+                            Icon(Icons.Default.QrCode, stringResource(R.string.code_open))
+                        }
+                    }
+                },
+            )
+        },
+    ) { insets ->
+        if (received.isEmpty()) {
+            Text(
+                stringResource(R.string.received_empty),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(insets).padding(24.dp),
+            )
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(
+                    top = insets.calculateTopPadding() + 8.dp,
+                    bottom = insets.calculateBottomPadding() + 16.dp,
+                    start = 16.dp,
+                    end = 16.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(received, key = { it.id }) { record ->
+                    HistoryRow(
+                        record,
+                        onOpen = { context.openReceived(record) },
+                        onShare = { context.shareReceived(record) },
+                        onDelete = {
+                            scope.launch {
+                                container.database.transfers().delete(record.id)
+                                // Deleting the beam you sent also removes the Send again card.
+                                if (container.coordinator.lastRecordedSend.value == record.id) {
+                                    container.coordinator.lastRecordedSend.value = null
+                                    container.lastSent.value = null
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SendAgainCard(label: String, onClick: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        ListItem(
+            colors = androidx.compose.material3.ListItemDefaults.colors(
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            ),
+            leadingContent = { Icon(Icons.Default.NearMe, contentDescription = null) },
+            headlineContent = { Text(stringResource(R.string.send_again)) },
+            supportingContent = { Text(label) },
+        )
+    }
+}
+
+@Composable
+private fun HistoryFilterChips(selected: HistoryFilter, onSelect: (HistoryFilter) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        HistoryFilter.entries.forEach { option ->
+            androidx.compose.material3.FilterChip(
+                selected = option == selected,
+                onClick = { onSelect(option) },
+                label = {
+                    Text(
+                        stringResource(
+                            when (option) {
+                                HistoryFilter.ALL -> R.string.filter_all
+                                HistoryFilter.SENT -> R.string.filter_sent
+                                HistoryFilter.RECEIVED -> R.string.filter_received
+                                HistoryFilter.FAILED -> R.string.filter_failed
+                            }
+                        )
+                    )
+                },
+            )
+        }
+    }
+}
+
+/** Puts a received note or link on the clipboard. The file is read off the main thread. */
+private suspend fun Context.copyReceivedText(record: TransferRecord) {
+    val uri = record.primaryUri?.takeIf { it.isNotBlank() }?.let(Uri::parse) ?: return
+    val text = withContext(Dispatchers.IO) {
+        runCatching { contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+    }
+    val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+    if (text.isNullOrBlank() || clipboard == null) {
+        Toast.makeText(this, getString(R.string.received_copy_failed), Toast.LENGTH_SHORT).show()
+        return
+    }
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Beam", text.trim()))
+    Toast.makeText(this, getString(R.string.received_copied), Toast.LENGTH_SHORT).show()
+}
+
 private fun Context.openReceived(record: TransferRecord) {
     val uri = record.primaryUri?.takeIf { it.isNotBlank() }?.let(Uri::parse) ?: return
+
+    // A note or link is stored as a text file. A link is opened in the browser only because
+    // the user asked for it here, and only if it is a web address.
+    if (record.kind == PayloadManifest.Kind.URL.name || record.kind == PayloadManifest.Kind.TEXT.name) {
+        val text = runCatching {
+            contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }.getOrNull()?.trim()
+
+        if (record.kind == PayloadManifest.Kind.URL.name) {
+            val link = text?.let(Uri::parse)?.takeIf { it.scheme == "http" || it.scheme == "https" }
+            if (link != null) {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, link)) }
+                    .onFailure { Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show() }
+            } else {
+                Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "text/plain").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        }.onFailure {
+            Toast.makeText(this, getString(R.string.history_cannot_open), Toast.LENGTH_SHORT).show()
+        }
+        return
+    }
+
     val type = ReceivedFile.mimeType(contentResolver, uri, record.label)
 
     // No check for install permission before an APK, deliberately. Opening one is not the same
@@ -428,93 +729,4 @@ private fun Context.startBeamText(text: String) {
             putExtra(Intent.EXTRA_TEXT, text)
         }
     )
-}
-
-// -------------------------------------------------------------------- settings
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SettingsScreen(container: BeamContainer, onBack: () -> Unit, onOpenDev: () -> Unit) {
-    val settings by container.settingsSnapshot.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var nameDraft by remember(settings.deviceName) { mutableStateOf(settings.deviceName) }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.title_settings)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, stringResource(R.string.action_back))
-                    }
-                },
-            )
-        },
-    ) { insets ->
-        Column(
-            Modifier.padding(insets).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            SettingSwitch(
-                title = stringResource(R.string.setting_receiving),
-                subtitle = stringResource(R.string.setting_receiving_sub),
-                checked = settings.receivingEnabled,
-                onChange = { scope.launch { container.settings.setReceivingEnabled(it) } },
-            )
-
-            SettingSwitch(
-                title = stringResource(R.string.setting_auto_accept),
-                subtitle = stringResource(R.string.setting_auto_accept_sub),
-                checked = settings.autoAcceptKnownDevices,
-                onChange = { scope.launch { container.settings.setAutoAcceptKnownDevices(it) } },
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            OutlinedTextField(
-                value = nameDraft,
-                onValueChange = { nameDraft = it.take(32) },
-                label = { Text(stringResource(R.string.setting_device_name)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            TextButton(
-                onClick = { scope.launch { container.settings.setDeviceName(nameDraft) } },
-                enabled = nameDraft.isNotBlank() && nameDraft != settings.deviceName,
-            ) { Text(stringResource(R.string.action_save)) }
-
-            Spacer(Modifier.height(12.dp))
-
-            TextButton(onClick = { scope.launch { container.database.transfers().clear() } }) {
-                Text(stringResource(R.string.setting_clear_history))
-            }
-
-            if (BeamDebug.IS_SIMULATION_AVAILABLE) {
-                TextButton(onClick = onOpenDev) { Text(stringResource(R.string.setting_developer)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingSwitch(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
 }

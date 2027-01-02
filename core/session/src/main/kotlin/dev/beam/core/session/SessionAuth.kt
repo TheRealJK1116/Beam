@@ -11,8 +11,9 @@ import javax.crypto.spec.SecretKeySpec
  * link. So the sender proves it was the device that tapped by MAC-ing the session nonce together
  * with the endpoint it is connecting to, and the receiver checks that before accepting.
  *
- * This authenticates the tap. Confidentiality of the payload is the transport's job — Nearby
- * Connections encrypts its channel.
+ * This authenticates the tap. It does not encrypt anything. Nearby Connections encrypts its
+ * channel. Wi-Fi Direct sends the bytes over a plain socket inside a WPA2 group whose key is
+ * derived from the tap, so confidentiality there comes from that link.
  */
 object SessionAuth {
 

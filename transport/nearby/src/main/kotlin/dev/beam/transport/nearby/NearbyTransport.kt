@@ -43,6 +43,10 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -229,10 +233,28 @@ private class ReceiveSession(
     private var peer: DeviceInfo = DeviceInfo.Unknown
     private var authDigits: String = ""
     private var manifest: PayloadManifest? = null
-    private var pendingFileIndex: Int = -1
-    private var bytesCompleted: Long = 0
     private var startedAt: Long = 0
-    private val committedUris = mutableListOf<String>()
+    private var connectedEndpoint: String? = null
+    private val bytesCompleted = AtomicLong(0)
+    private val committedUris = CopyOnWriteArrayList<String>()
+
+    /*
+     * Headers and streams waiting for their partner. Pairing is by arrival order on each
+     * channel, not by "the last header seen": see handleIncomingStream.
+     */
+    private val pairLock = Any()
+    private val pendingHeaders = ArrayDeque<BeamFrames.FileHeader>()
+    private val pendingStreams = ArrayDeque<Payload>()
+    private val filesCommitted = AtomicInteger(0)
+    private val finished = AtomicBoolean(false)
+    @Volatile private var doneReceived = false
+
+    /**
+     * Whether the body of the beam has been dealt with: files are always, a note or link once it
+     * has been written out. Without this a DONE that overtook the note's save would complete the
+     * beam with nothing saved.
+     */
+    @Volatile private var bodyReady = false
     private val destinations = ConcurrentHashMap<Long, PayloadSink.Destination>()
     private val payloadIndex = ConcurrentHashMap<Long, Int>()
 
@@ -249,14 +271,13 @@ private class ReceiveSession(
     /** Resumes resolved up front, so the offer and the reopen cannot disagree. */
     private val resumable = ConcurrentHashMap<Int, PayloadSink.Resumed>()
 
-    private val headers = ConcurrentHashMap<Int, BeamFrames.FileHeader>()
-
     private fun digestSlot(index: Int): CompletableDeferred<ByteArray> =
         expectedDigests.getOrPut(index) { CompletableDeferred() }
 
     val connectionCallback = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
             authDigits = info.authenticationDigits
+            connectedEndpoint = endpointId
             // Only the display name is known at this point. The sender's durable identity
             // arrives in the AUTH frame, once it has proved it is entitled to claim one.
             peer = DeviceInfo(stableId = PENDING_PEER_ID, displayName = info.endpointName.sanitizedPeerName())
@@ -303,7 +324,7 @@ private class ReceiveSession(
                     if (payloadIndex.containsKey(update.payloadId)) {
                         scope.trySend(
                             TransferEvent.Progress(
-                                (bytesCompleted + update.bytesTransferred).coerceAtMost(total),
+                                (bytesCompleted.get() + update.bytesTransferred).coerceAtMost(total),
                                 total,
                             )
                         )
@@ -323,14 +344,17 @@ private class ReceiveSession(
         when (BeamFrames.typeOf(frame)) {
             BeamFrames.AUTH -> verifyProof(endpointId, BeamFrames.bodyOf(frame))
             BeamFrames.MANIFEST -> receiveManifest(endpointId, BeamFrames.bodyOf(frame))
-            BeamFrames.FILE_HEADER -> BeamFrames.parseFileHeader(BeamFrames.bodyOf(frame))?.let {
-                headers[it.index] = it
-                pendingFileIndex = it.index
+            BeamFrames.FILE_HEADER -> BeamFrames.parseFileHeader(BeamFrames.bodyOf(frame))?.let { header ->
+                synchronized(pairLock) { pendingHeaders.addLast(header) }
+                pairPending()
             }
 
             BeamFrames.FILE_DIGEST -> BeamFrames.parseIndexedDigest(BeamFrames.bodyOf(frame))
                 ?.let { (index, digest) -> digestSlot(index).complete(digest) }
-            BeamFrames.DONE -> finish()
+            BeamFrames.DONE -> {
+                doneReceived = true
+                finishIfComplete()
+            }
             else -> Unit
         }
     }
@@ -394,8 +418,17 @@ private class ReceiveSession(
                 startedAt = System.currentTimeMillis()
                 scope.trySend(TransferEvent.Started(decoded.totalBytes, peer))
                 if (decoded.kind != PayloadManifest.Kind.FILES) {
-                    committedUris += sink.acceptText(decoded, decoded.text.orEmpty())
+                    // A note or link is written out as a file. If that fails the beam has failed:
+                    // reporting success here would claim something was saved that was not.
+                    val saved = runCatching { sink.acceptText(decoded, decoded.text.orEmpty()) }.getOrNull()
+                    if (saved == null) {
+                        abort(endpointId, TransferError.Io("Could not save the ${decoded.kind.name.lowercase()}"))
+                        return@launch
+                    }
+                    committedUris += saved
                 }
+                bodyReady = true
+                finishIfComplete()
             } else {
                 client.sendPayload(endpointId, Payload.fromBytes(BeamFrames.of(BeamFrames.DECLINE)))
                 abort(endpointId, TransferError.Rejected())
@@ -403,13 +436,43 @@ private class ReceiveSession(
         }
     }
 
+    /**
+     * Pairs each STREAM with the FILE_HEADER that describes it.
+     *
+     * Nearby delivers BYTES and STREAM payloads to different callbacks with no ordering between
+     * them. The old code paired a stream with whichever header had arrived last, so a stream that
+     * beat its header was filed under the previous file: its bytes landed under the wrong name
+     * and the resume offset was lost. Each side sends header N before stream N and each channel
+     * stays in order, so the Nth stream belongs to the Nth header. A wrong pairing would still be
+     * caught by the per-file digest.
+     */
     private fun handleIncomingStream(payload: Payload) {
-        val manifest = manifest ?: return
-        val index = pendingFileIndex
-        val entry = manifest.files.getOrNull(index) ?: return
-        payloadIndex[payload.id] = index
+        synchronized(pairLock) { pendingStreams.addLast(payload) }
+        pairPending()
+    }
 
-        val header = headers[index] ?: BeamFrames.FileHeader(index, entry.sizeBytes, 0L)
+    private fun pairPending() {
+        while (true) {
+            val pair = synchronized(pairLock) {
+                if (pendingHeaders.isEmpty() || pendingStreams.isEmpty()) {
+                    null
+                } else {
+                    pendingHeaders.removeFirst() to pendingStreams.removeFirst()
+                }
+            } ?: return
+            startFile(pair.first, pair.second)
+        }
+    }
+
+    private fun startFile(header: BeamFrames.FileHeader, payload: Payload) {
+        val manifest = manifest ?: return
+        val index = header.index
+        val entry = manifest.files.getOrNull(index) ?: run {
+            scope.trySend(TransferEvent.Failed(TransferError.MalformedToken("File $index is not in the manifest")))
+            scope.close()
+            return
+        }
+        payloadIndex[payload.id] = index
         val resumed = resumable.remove(index)
 
         scope.launch(Dispatchers.IO) {
@@ -462,12 +525,32 @@ private class ReceiveSession(
             }
 
             committedUris += destination.commit()
-            bytesCompleted += entry.sizeBytes
-            scope.trySend(TransferEvent.Progress(bytesCompleted, manifest.totalBytes))
+            bytesCompleted.addAndGet(entry.sizeBytes)
+            scope.trySend(TransferEvent.Progress(bytesCompleted.get(), manifest.totalBytes))
+            filesCommitted.incrementAndGet()
+            finishIfComplete()
         }
     }
 
-    private fun finish() {
+    /**
+     * Completes the beam only once the sender has said it is done AND every file is committed.
+     *
+     * DONE used to finish the transfer straight away, so the last file's write and commit could
+     * still be running when the beam was reported complete and the scope closed under it.
+     */
+    private fun finishIfComplete() {
+        val manifest = manifest ?: return
+        if (!doneReceived || !bodyReady || filesCommitted.get() < manifest.files.size) return
+        if (!finished.compareAndSet(false, true)) return
+
+        // Tell the sender the bytes are on disk. The socket path already does this, so
+        // "delivered" means the same thing on both backends.
+        connectedEndpoint?.let { endpoint ->
+            runCatching {
+                client.sendPayload(endpoint, Payload.fromBytes(BeamFrames.of(BeamFrames.RECEIVED)))
+            }
+        }
+
         scope.trySend(
             TransferEvent.Completed(
                 durationMillis = System.currentTimeMillis() - startedAt,

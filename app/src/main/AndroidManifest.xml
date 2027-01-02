@@ -123,6 +123,16 @@
     -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!--
+      Scans another phone's code, for a phone that cannot tap (no NFC, or NFC switched off).
+      Asked for only when the user opens the scanner, and optional: tapping still works without it.
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
     <uses-feature
         android:name="android.hardware.nfc"
         android:required="false" />
@@ -178,6 +188,30 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:theme="@style/Theme.Beam" />
+
+        <activity
+            android:name=".ui.CodeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Beam" />
+
+        <activity
+            android:name=".ui.ScanActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Beam" />
+
+        <!-- Quick Settings tile: turns receiving on and off. Bound only by the system. -->
+        <service
+            android:name=".ReceivingTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_receiving"
+            android:label="@string/tile_receiving"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <service
             android:name=".BeamTransferService"

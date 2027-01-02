@@ -41,6 +41,12 @@ class BeamContainer(private val context: Context) {
      * DataStore or query Play Services. Both are mirrored here and kept warm instead.
      */
     private val _settingsSnapshot = MutableStateFlow(SettingsState())
+
+    /**
+     * What this session last tried to send, kept in memory only, so "Send again" can offer it.
+     * It is not saved: a file the user shared may stop being readable once the app restarts.
+     */
+    val lastSent = MutableStateFlow<dev.beam.core.model.BeamPayload?>(null)
     val settingsSnapshot: StateFlow<SettingsState> get() = _settingsSnapshot
 
     /**
@@ -58,12 +64,16 @@ class BeamContainer(private val context: Context) {
     private val _availableTransports = MutableStateFlow<List<TransportId>>(emptyList())
     val availableTransports: StateFlow<List<TransportId>> get() = _availableTransports
 
-    private val nearby = NearbyTransport(
-        context = context,
-        localDevice = { localDevice() },
-    )
+    private val nearby = SwitchableTransport(
+        NearbyTransport(
+            context = context,
+            localDevice = { localDevice() },
+        ),
+    ) { _settingsSnapshot.value.nearbyEnabled }
 
-    private val wifiDirect = WifiDirectTransport(context) { localDevice() }
+    private val wifiDirect = SwitchableTransport(
+        WifiDirectTransport(context) { localDevice() },
+    ) { _settingsSnapshot.value.wifiDirectEnabled }
 
     /**
      * Preference order, and Wi-Fi Direct now leads it.
@@ -156,10 +166,27 @@ class BeamContainer(private val context: Context) {
      * Returning null declines the tap, which the card side turns into a "conditions not
      * satisfied" status and the sender shows as "that device is not accepting beams".
      */
-    fun mintSessionForTap(): SessionToken? {
+    fun mintSessionForTap(): SessionToken? = mintSession(tap = true)
+
+    /** A code the user is showing on screen. No tap is involved, so the tap-only rules do not apply. */
+    fun mintSessionForCode(): SessionToken? = mintSession(tap = false)
+
+    private fun mintSession(tap: Boolean): SessionToken? {
         val snapshot = _settingsSnapshot.value
         if (!snapshot.receivingEnabled) {
             android.util.Log.i(TAG, "Tap declined: receiving is switched off")
+            return null
+        }
+
+        if (tap && QrPolicy.qrOnly(snapshot.qrOnlyMode, BeamRadios.hasNfc(context))) {
+            android.util.Log.i(TAG, "Tap declined: QR-only mode is on")
+            return null
+        }
+
+        val screenOn = (context.getSystemService(android.os.PowerManager::class.java))?.isInteractive ?: true
+        val locked = (context.getSystemService(android.app.KeyguardManager::class.java))?.isDeviceLocked ?: false
+        if (tap && !TapPolicy.screenStateAllows(snapshot.screenOffReceiving, screenOn, locked)) {
+            android.util.Log.i(TAG, "Tap declined: the screen is off or the phone is locked, and receiving then is switched off")
             return null
         }
 
@@ -178,13 +205,20 @@ class BeamContainer(private val context: Context) {
             return null
         }
 
-        // Nothing probed yet means a cold process, not an absence of transports.
-        val transports = _availableTransports.value.ifEmpty { realTransportIds }
+        // Only what is switched on and usable. Falling back to the full list here would
+        // advertise a radio the user has turned off, so with nothing usable we decline.
+        val transports = _availableTransports.value
+        if (transports.isEmpty()) {
+            android.util.Log.w(TAG, "Tap declined: no radio is switched on and usable")
+            return null
+        }
 
         return SessionToken.mint(
             device = localDevice(),
             transports = transports,
-            autoAcceptHint = snapshot.autoAcceptKnownDevices,
+            // Hints that this receiver may accept without asking. Per-device trust is decided when
+            // the sender is known, so this only says that some device is trusted.
+            autoAcceptHint = snapshot.trustedDevices.isNotEmpty(),
         )
     }
 

@@ -12,8 +12,7 @@ import java.security.MessageDigest
  * 32-byte secret, so both devices can derive the same credentials independently — no peer
  * discovery, no invitation dialog, no bonding, no Play Services.
  *
- * It also means the link is WPA2-protected by a key that only ever crossed the 1 cm NFC gap,
- * which is a stronger guarantee than Beam had over Nearby.
+ * It also means the link is WPA2-protected by a key that only ever crossed the 1 cm NFC gap.
  */
 data class GroupCredentials(
     val networkName: String,

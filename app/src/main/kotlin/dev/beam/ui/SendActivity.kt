@@ -1,5 +1,9 @@
 package dev.beam.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import dev.beam.ui.components.TransferDetails
+import dev.beam.QrPolicy
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -109,13 +113,19 @@ class SendActivity : ComponentActivity() {
                 val failed by resolveError.collectAsStateWithLifecycle()
                 val isReady by ready.collectAsStateWithLifecycle()
                 val isNfcOn by nfcOn.collectAsStateWithLifecycle()
+                val tapError by tapFailures.collectAsStateWithLifecycle()
+                val settings by container.settingsSnapshot.collectAsStateWithLifecycle()
 
                 SendScreen(
+                    tapError = tapError,
+                    qrOnly = QrPolicy.qrOnly(settings.qrOnlyMode, reader.isNfcAvailable),
                     // A receive running in the background is not this screen's business.
                     state = state.takeIf { it.belongsTo(Role.SENDER) } ?: HandshakeState.Idle,
                     payload = current,
                     nothingToSend = failed,
                     nfcEnabled = isNfcOn,
+                    hapticFeedback = settings.hapticFeedback,
+                    showDetails = settings.showTransferDetails,
                     needsPermissions = !isReady,
                     locationOff = BeamPermissions.isLocationServiceRequired() &&
                         !BeamPermissions.isLocationServiceOn(this@SendActivity),
@@ -133,6 +143,9 @@ class SendActivity : ComponentActivity() {
                         finish()
                     },
                     onDone = { finish() },
+                    onScanCode = {
+                        scanLauncher.launch(android.content.Intent(this@SendActivity, ScanActivity::class.java))
+                    },
                 )
             }
         }
@@ -153,6 +166,20 @@ class SendActivity : ComponentActivity() {
     }
 
     private fun resolvePayload(source: android.content.Intent) {
+        if (source.getBooleanExtra(SEND_AGAIN_EXTRA, false)) {
+            // One shot: a rotation or a relaunch of this intent must not send the beam again.
+            source.removeExtra(SEND_AGAIN_EXTRA)
+            val last = container.lastSent.value
+            lifecycleScope.launch {
+                // The file may have been deleted, or its access revoked, since it was sent.
+                // Then it is not sent again, and the card goes with it.
+                val readable = last != null && withContext(Dispatchers.IO) { last.isReadable() }
+                if (last != null && !readable) container.lastSent.value = null
+                payload.value = last?.takeIf { readable }
+                resolveError.value = !readable
+            }
+            return
+        }
         lifecycleScope.launch {
             // A revoked SAF grant throws SecurityException from deep inside the folder walk.
             // Uncaught in a bare launch that takes the whole activity down, when the right
@@ -163,6 +190,15 @@ class SendActivity : ComponentActivity() {
             payload.value = resolved
             resolveError.value = resolved == null
         }
+    }
+
+    /** Whether every file in a beam can still be opened. Text and links are always there. */
+    private fun BeamPayload.isReadable(): Boolean = when (this) {
+        is BeamPayload.Files -> files.all { ref ->
+            runCatching { contentResolver.openFileDescriptor(android.net.Uri.parse(ref.uri), "r")?.use { true } }
+                .getOrNull() == true
+        }
+        else -> true
     }
 
     override fun onResume() {
@@ -181,16 +217,11 @@ class SendActivity : ComponentActivity() {
         lifecycleScope.launch {
             // Hold off until Beam can actually complete a transfer.
             ready.first { it }
+            // QR-only: no tap is listened for, so the reader is never switched on.
+            if (QrPolicy.qrOnly(container.settingsSnapshot.value.qrOnlyMode, reader.isNfcAvailable)) return@launch
             reader.taps().collect { result ->
                 when (result) {
-                    is TapResult.Success -> {
-                        val toSend = payload.value ?: return@collect
-                        if (!container.coordinator.isBusy) {
-                            // Guard the process first: a large beam outlives this screen.
-                            dev.beam.BeamTransferService.startSending(this@SendActivity)
-                            container.coordinator.beginSend(result.token, toSend)
-                        }
-                    }
+                    is TapResult.Success -> beamTo(result.token)
 
                     is TapResult.Failure -> tapFailures.value = result.error.message
                 }
@@ -199,6 +230,46 @@ class SendActivity : ComponentActivity() {
     }
 
     private val tapFailures = MutableStateFlow<String?>(null)
+
+    /** Opens the camera to scan the other phone's code; the result comes back to [onCodeScanned]. */
+    private val scanLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        result.data?.getStringExtra(ScanActivity.EXTRA_CODE)?.let(::onCodeScanned)
+    }
+
+    /**
+     * Starts a beam to a token, however it was obtained - a tap or a scanned code. Both give
+     * the same token, so both take the same path.
+     */
+    private fun beamTo(token: dev.beam.core.session.SessionToken) {
+        tapFailures.value = null
+        val toSend = payload.value ?: return
+        if (container.coordinator.isBusy) {
+            // Taps used to be dropped without a word while a beam was already running.
+            tapFailures.value = getString(R.string.send_busy)
+            return
+        }
+        // A tap is the one moment the user needs to feel that the phones have met.
+        if (container.settingsSnapshot.value.hapticFeedback) {
+            window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+        }
+        container.lastSent.value = toSend
+        container.coordinator.lastRecordedSend.value = null
+        // Guard the process first: a large beam outlives this screen.
+        dev.beam.BeamTransferService.startSending(this)
+        container.coordinator.beginSend(token, toSend)
+    }
+
+    private fun onCodeScanned(text: String) {
+        if (!ready.value) return
+        dev.beam.core.session.SessionTokenText.decode(text).fold(
+            onSuccess = { beamTo(it) },
+            onFailure = {
+                tapFailures.value = dev.beam.core.session.SessionTokenCodec.errorOf(it).message
+            },
+        )
+    }
 
     override fun onDestroy() {
         super.onDestroy()
@@ -210,6 +281,8 @@ class SendActivity : ComponentActivity() {
 
 @Composable
 private fun SendScreen(
+    /** Why the last tap did not start a beam, if it did not. Shown until the next tap works. */
+    tapError: String?,
     state: HandshakeState,
     payload: BeamPayload?,
     nothingToSend: Boolean,
@@ -219,6 +292,10 @@ private fun SendScreen(
     onGrantPermissions: () -> Unit,
     onCancel: () -> Unit,
     onDone: () -> Unit,
+    onScanCode: () -> Unit,
+    hapticFeedback: Boolean = true,
+    showDetails: Boolean = false,
+    qrOnly: Boolean,
 ) {
     val haptics = LocalHapticFeedback.current
     var lastShape by remember { mutableStateOf(BeamShape.Idle) }
@@ -230,7 +307,7 @@ private fun SendScreen(
     // one when it lands.
     LaunchedEffect(shape) {
         if (shape != lastShape) {
-            when (shape) {
+            if (hapticFeedback) when (shape) {
                 BeamShape.Transferring -> haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 BeamShape.Done -> haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 else -> Unit
@@ -264,7 +341,7 @@ private fun SendScreen(
                 targetState = when {
                     needsPermissions && locationOff -> stringResource(R.string.send_location_off_title)
                     needsPermissions -> stringResource(R.string.send_permissions_title)
-                    else -> state.headline(nothingToSend, nfcEnabled)
+                    else -> state.headline(nothingToSend, nfcEnabled, qrOnly)
                 },
                 transitionSpec = {
                     (fadeIn(spring(stiffness = Spring.StiffnessMedium)))
@@ -288,12 +365,16 @@ private fun SendScreen(
                         else R.string.send_permissions_subtitle
                     )
                 } else {
-                    state.subtitle(payload, nothingToSend)
+                    state.subtitle(payload, nothingToSend, qrOnly)
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+
+            if (state is HandshakeState.Transferring && !needsPermissions) {
+                TransferDetails(state, expandedByDefault = showDetails)
+            }
 
             if (payload != null && state !is HandshakeState.Complete) {
                 Spacer(Modifier.height(32.dp))
@@ -311,6 +392,29 @@ private fun SendScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+            }
+
+            if (tapError != null && !needsPermissions && state !is HandshakeState.Complete) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = tapError,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            if (state is HandshakeState.Idle && payload != null && !needsPermissions) {
+                Spacer(Modifier.height(12.dp))
+                if (qrOnly) {
+                    Button(onClick = onScanCode, modifier = Modifier.height(56.dp)) {
+                        Text(stringResource(R.string.action_scan_code))
+                    }
+                } else {
+                    TextButton(onClick = onScanCode) {
+                        Text(stringResource(R.string.action_scan_code))
                     }
                 }
             }
@@ -354,8 +458,10 @@ private fun HandshakeState.toBlobShape(): BeamShape = when (this) {
 }
 
 @Composable
-private fun HandshakeState.headline(nothingToSend: Boolean, nfcEnabled: Boolean): String = when {
+private fun HandshakeState.headline(nothingToSend: Boolean, nfcEnabled: Boolean, qrOnly: Boolean): String = when {
     nothingToSend -> stringResource(R.string.send_nothing_title)
+    qrOnly && (this == HandshakeState.Idle || this is HandshakeState.AwaitingTap) ->
+        stringResource(R.string.send_scan_title)
     !nfcEnabled && this is HandshakeState.AwaitingTap -> stringResource(R.string.send_nfc_off_title)
     else -> when (this) {
         HandshakeState.Idle, is HandshakeState.AwaitingTap -> stringResource(R.string.send_tap_title)
@@ -370,8 +476,10 @@ private fun HandshakeState.headline(nothingToSend: Boolean, nfcEnabled: Boolean)
 }
 
 @Composable
-private fun HandshakeState.subtitle(payload: BeamPayload?, nothingToSend: Boolean): String = when {
+private fun HandshakeState.subtitle(payload: BeamPayload?, nothingToSend: Boolean, qrOnly: Boolean): String = when {
     nothingToSend -> stringResource(R.string.send_nothing_subtitle)
+    qrOnly && (this == HandshakeState.Idle || this is HandshakeState.AwaitingTap) ->
+        stringResource(R.string.scan_hint)
     else -> when (this) {
         HandshakeState.Idle, is HandshakeState.AwaitingTap -> stringResource(R.string.send_tap_subtitle)
         is HandshakeState.Transferring -> buildString {
@@ -388,3 +496,6 @@ private fun HandshakeState.subtitle(payload: BeamPayload?, nothingToSend: Boolea
         else -> payload?.label.orEmpty()
     }
 }
+
+/** Set on an intent that asks for the last payload again, instead of a new share. */
+const val SEND_AGAIN_EXTRA = "dev.beam.extra.SEND_AGAIN"

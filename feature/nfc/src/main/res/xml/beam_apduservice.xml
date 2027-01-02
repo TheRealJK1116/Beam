@@ -2,13 +2,16 @@
 <!--
   Beam's HCE registration.
 
-  requireDeviceUnlock="true": a tap mints a session and starts advertising, so it stays behind
-  the lock screen rather than letting a stranger's phone provoke a locked one.
-  requireDeviceScreenOn is left at its default for the same reason - a beam needs a person.
+  requireDeviceUnlock="false": the service must answer on a locked phone so that the user's
+  "Receive with the screen off" setting decides, not the platform. BeamContainer refuses the
+  tap when the phone is locked or its screen is off and that setting is off. When it is on,
+  ReceiveActivity is shown over the lock screen. Nothing is accepted without the user answering
+  the prompt, and the tap only starts advertising for 30 seconds.
+  requireDeviceScreenOn is left at its default - a beam needs a person.
 -->
 <host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/beam_hce_description"
-    android:requireDeviceUnlock="true">
+    android:requireDeviceUnlock="false">
 
     <aid-group
         android:category="other"

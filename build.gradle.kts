@@ -15,14 +15,15 @@ plugins {
  * declares play-services-nearby), but a stray dependency added later would silently reopen the
  * door, so we also fail the build on the import itself.
  */
-val checkTransportBoundary by tasks.registering {
+val checkTransportBoundary = tasks.register("checkTransportBoundary") {
     group = "verification"
-    description = "Fails if Nearby Connections types are referenced outside :transport:nearby."
+    description = "Fails if Google Play Services types are referenced outside :transport:nearby."
 
     // Everything the action needs is captured as plain data here, at configuration time, so
     // the task stays configuration-cache friendly.
     val owners = setOf(":transport:nearby")
-    val forbidden = listOf("com.google.android.gms.nearby")
+    // All of Play Services, not just Nearby: only the Nearby transport may depend on it.
+    val forbidden = listOf("com.google.android.gms")
 
     val offendingSources = subprojects
         .filter { it.path !in owners }
@@ -56,7 +57,7 @@ val checkTransportBoundary by tasks.registering {
         if (violations.isNotEmpty()) {
             throw GradleException(
                 buildString {
-                    appendLine("Transport boundary violated. Only ${owners.joinToString()} may reference Nearby Connections:")
+                    appendLine("Transport boundary violated. Only ${owners.joinToString()} may reference Google Play Services:")
                     violations.forEach { appendLine("  $it") }
                     appendLine("Route the call through the Transport interface in :core:transport instead.")
                 }
