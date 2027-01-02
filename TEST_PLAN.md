@@ -9,7 +9,7 @@ point. The branch was never built or run in the sandbox, so step 0 is a real bui
 - [ ] `./gradlew checkTransportBoundary` passes (now forbids all `com.google.android.gms` outside `:transport:nearby`)
 - [ ] `./gradlew compileReleaseKotlin` passes (release variant; debug-only stubs must not leak)
 - [ ] `./gradlew lint` has no new errors
-- [ ] `./gradlew assembleRelease` produces a signed-or-unsigned APK; `versionName` is `1.0.0`, `versionCode` 12
+- [ ] `./gradlew assembleRelease` produces a signed-or-unsigned APK; `versionName` is `1.0.0`, `versionCode` 13
 
 ## 1. New automated tests to write
 

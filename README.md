@@ -2,7 +2,7 @@
 
 Touch two phones together and the thing on one of them lands on the other.
 
-Version 1.0.0 (versionCode 12).
+Version 1.0.0 (versionCode 13).
 
 Samsung S Beam and Android Beam are gone — NDEF push was deprecated in Android 10 and removed
 in 14 — so Beam rebuilds that interaction out of the primitives that still exist: **NFC Host
