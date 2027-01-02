@@ -82,7 +82,6 @@ import androidx.navigation.compose.rememberNavController
 import dev.beam.BeamApplication
 import dev.beam.BeamContainer
 import dev.beam.BeamDebug
-import dev.beam.BeamDebug
 import dev.beam.BeamPermissions
 import dev.beam.R
 import dev.beam.ReceivedFile
