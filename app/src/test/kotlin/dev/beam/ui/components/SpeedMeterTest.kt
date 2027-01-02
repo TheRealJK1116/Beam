@@ -23,8 +23,8 @@ class SpeedMeterTest {
         meter.sample(0, 0)
         meter.sample(1_000, 1_000)
         // Both earlier samples are now more than 5 s old, so only this one is left to compare.
-        assertThat(meter.sample(10_000, 2_000)).isNull()
-        assertThat(meter.sample(11_000, 3_000)).isEqualTo(1_000L)
+        assertThat(meter.sample(2_000, 10_000)).isNull()
+        assertThat(meter.sample(3_000, 11_000)).isEqualTo(1_000L)
     }
 
     @Test
